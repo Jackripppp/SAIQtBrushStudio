@@ -32,9 +32,15 @@ jobs:
       - name: Compile
         run: cmake --build build --config Release --parallel
 
-      - name: Upload executable
+      - name: Deploy Qt runtime dependencies
+        shell: pwsh
+        run: |
+          & "$env:QT_ROOT_DIR\bin\windeployqt.exe" --release --compiler-runtime "build/Release/SAIQtBrushStudio.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload portable application folder
         uses: actions/upload-artifact@v4
         with:
           name: SAIQtBrushStudio-windows-x64
-          path: build/Release/SAIQtBrushStudio.exe
+          path: build/Release/
           if-no-files-found: error
