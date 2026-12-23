@@ -29,7 +29,7 @@ struct BrushPreset {
     QString textureResource;
 
     // Studio controls; these are our own provisional controls, not SAI values.
-    float spacing = 0.12f;
+    float spacing = 0.025f;
     float pressureGamma = 1.0f;
     float stabilization = 0.18f;
 
