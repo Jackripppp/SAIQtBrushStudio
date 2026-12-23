@@ -1,6 +1,8 @@
 #pragma once
 #include <QWidget>
 #include <QRectF>
+class QWheelEvent;
+class QKeyEvent;
 #include <QImage>
 #include <QVector>
 #include <QString>
