@@ -1,5 +1,6 @@
 #pragma once
 #include <QMainWindow>
+#include <QVector>
 #include "BrushPreset.h"
 class CanvasWidget;
 class QComboBox; class QSlider; class QLabel; class QPushButton;
