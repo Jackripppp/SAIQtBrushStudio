@@ -6,12 +6,15 @@
 #include <QLineF>
 #include <QFileInfo>
 #include <QTimer>
-#include <QFileInfo>
+#include <QWheelEvent>
+#include <QKeyEvent>
+#include <cmath>
 
 CanvasWidget::CanvasWidget(QWidget* parent):QWidget(parent)
 {
     setAttribute(Qt::WA_TabletTracking);
     setMouseTracking(true);
+    setFocusPolicy(Qt::StrongFocus);
     setMinimumSize(640,420);
     Layer base;
     base.name="Background";
@@ -20,10 +23,33 @@ CanvasWidget::CanvasWidget(QWidget* parent):QWidget(parent)
     m_layers.push_back(base);
     m_options.color=Qt::black;
 }
+QRectF CanvasWidget::canvasRect() const
+{
+    const QSizeF scaledSize(m_canvasSize.width()*m_zoom,m_canvasSize.height()*m_zoom);
+    const QPointF topLeft((width()-scaledSize.width())*.5+m_pan.x(),
+                          (height()-scaledSize.height())*.5+m_pan.y());
+    return QRectF(topLeft,scaledSize);
+}
 QPointF CanvasWidget::canvasPoint(const QPointF& p) const
 {
-    const QPointF offset((width()-m_canvasSize.width())*.5,(height()-m_canvasSize.height())*.5);
-    return p-offset;
+    const QRectF rect=canvasRect();
+    return (p-rect.topLeft())/m_zoom;
+}
+void CanvasWidget::fitCanvas()
+{
+    if(m_canvasSize.isEmpty()) return;
+    const qreal availableWidth=qMax(1,width()-80);
+    const qreal availableHeight=qMax(1,height()-80);
+    m_zoom=qBound(0.05,qMin(availableWidth/m_canvasSize.width(),
+                            availableHeight/m_canvasSize.height()),8.0);
+    m_pan=QPointF();
+    update();
+}
+void CanvasWidget::actualSize()
+{
+    m_zoom=1.0;
+    m_pan=QPointF();
+    update();
 }
 QImage CanvasWidget::compositeImage() const
 {
@@ -47,11 +73,16 @@ QVector<LayerInfo> CanvasWidget::layerInfo() const
 }
 void CanvasWidget::paintEvent(QPaintEvent*)
 {
-    QPainter painter(this); painter.fillRect(rect(),QColor(65,67,72));
-    const QPoint topLeft((width()-m_canvasSize.width())/2,(height()-m_canvasSize.height())/2);
-    painter.fillRect(QRect(topLeft,m_canvasSize),Qt::white);
-    painter.drawImage(topLeft,compositeImage());
-    painter.setPen(QPen(QColor(25,25,25),1)); painter.drawRect(QRect(topLeft,m_canvasSize).adjusted(0,0,-1,-1));
+    QPainter painter(this);
+    painter.fillRect(rect(),QColor(65,67,72));
+    const QRectF target=canvasRect();
+    painter.fillRect(target,Qt::white);
+    painter.save();
+    painter.setRenderHint(QPainter::SmoothPixmapTransform,m_zoom<1.0);
+    painter.drawImage(target,compositeImage());
+    painter.restore();
+    painter.setPen(QPen(QColor(25,25,25),1));
+    painter.drawRect(target.adjusted(0,0,-1,-1));
 }
 void CanvasWidget::addPoint(const QPointF& pos,float pressure,qint64 time)
 {
@@ -80,19 +111,41 @@ void CanvasWidget::redrawCurrentStroke()
 }
 void CanvasWidget::mousePressEvent(QMouseEvent* e)
 {
+    if((m_spacePressed && e->button()==Qt::LeftButton) || e->button()==Qt::MiddleButton) {
+        m_panning=true;
+        m_lastPanPosition=e->position();
+        setCursor(Qt::ClosedHandCursor);
+        e->accept();
+        return;
+    }
     if(m_tabletActive || e->source()!=Qt::MouseEventNotSynthesized) { e->ignore(); return; }
     if(e->button()!=Qt::LeftButton || m_activeLayer<0 || m_activeLayer>=m_layers.size()) return;
+    setFocus(Qt::MouseFocusReason);
     m_drawing=true; m_points.clear(); m_strokeBase=m_layers[m_activeLayer].image;
     addPoint(canvasPoint(e->position()),1.0f,QDateTime::currentMSecsSinceEpoch());
 }
 void CanvasWidget::mouseMoveEvent(QMouseEvent* e)
 {
+    if(m_panning) {
+        const QPointF delta=e->position()-m_lastPanPosition;
+        m_pan+=delta;
+        m_lastPanPosition=e->position();
+        update();
+        e->accept();
+        return;
+    }
     if(m_tabletActive || e->source()!=Qt::MouseEventNotSynthesized) { e->ignore(); return; }
     if(m_drawing && (e->buttons()&Qt::LeftButton))
         addPoint(canvasPoint(e->position()),1.0f,QDateTime::currentMSecsSinceEpoch());
 }
 void CanvasWidget::mouseReleaseEvent(QMouseEvent* e)
 {
+    if(m_panning && (e->button()==Qt::LeftButton || e->button()==Qt::MiddleButton)) {
+        m_panning=false;
+        setCursor(m_spacePressed?Qt::OpenHandCursor:Qt::ArrowCursor);
+        e->accept();
+        return;
+    }
     if(m_tabletActive || e->source()!=Qt::MouseEventNotSynthesized) { e->ignore(); return; }
     if(!m_drawing || e->button()!=Qt::LeftButton) return;
     addPoint(canvasPoint(e->position()),1.0f,QDateTime::currentMSecsSinceEpoch());
@@ -226,4 +279,40 @@ void CanvasWidget::mergeLayerDown(int index)
     }
     m_layers.removeAt(index); m_activeLayer=qMax(0,index-1);
     update(); emit layersChanged();
+}
+
+void CanvasWidget::wheelEvent(QWheelEvent* e)
+{
+    if(m_drawing) { e->ignore(); return; }
+    const QPointF cursor=e->position();
+    const QPointF documentPoint=canvasPoint(cursor);
+    const qreal factor=std::pow(1.0015,e->angleDelta().y());
+    const qreal newZoom=qBound(0.05,m_zoom*factor,8.0);
+    if(qFuzzyCompare(newZoom,m_zoom)) { e->accept(); return; }
+    m_zoom=newZoom;
+    const QSizeF scaledSize(m_canvasSize.width()*m_zoom,m_canvasSize.height()*m_zoom);
+    m_pan=cursor-QPointF(width()*.5,height()*.5)-QPointF(documentPoint.x()*m_zoom-scaledSize.width()*.5,
+                                                          documentPoint.y()*m_zoom-scaledSize.height()*.5);
+    update();
+    e->accept();
+}
+void CanvasWidget::keyPressEvent(QKeyEvent* e)
+{
+    if(e->key()==Qt::Key_Space && !e->isAutoRepeat()) {
+        m_spacePressed=true;
+        if(!m_panning) setCursor(Qt::OpenHandCursor);
+        e->accept();
+        return;
+    }
+    QWidget::keyPressEvent(e);
+}
+void CanvasWidget::keyReleaseEvent(QKeyEvent* e)
+{
+    if(e->key()==Qt::Key_Space && !e->isAutoRepeat()) {
+        m_spacePressed=false;
+        if(!m_panning) setCursor(Qt::ArrowCursor);
+        e->accept();
+        return;
+    }
+    QWidget::keyReleaseEvent(e);
 }
