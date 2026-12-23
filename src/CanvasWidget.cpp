@@ -157,6 +157,7 @@ void CanvasWidget::tabletEvent(QTabletEvent* e)
     const float pressure=e->pressure()>0?float(e->pressure()):0.01f;
     if(e->type()==QEvent::TabletPress) {
         if(m_activeLayer<0 || m_activeLayer>=m_layers.size()) { e->ignore(); return; }
+        setFocus(Qt::MouseFocusReason);
         m_tabletActive=true; m_drawing=true; m_points.clear(); m_strokeBase=m_layers[m_activeLayer].image;
         addPoint(canvasPoint(e->position()),pressure,e->timestamp()); e->accept(); return;
     }
