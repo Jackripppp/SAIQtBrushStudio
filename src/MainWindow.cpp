@@ -50,6 +50,14 @@ MainWindow::MainWindow(QWidget* parent):QMainWindow(parent)
 }
 void MainWindow::createActions()
 {
+    auto* edit=menuBar()->addMenu("&Edit");
+    QAction* undoAction=edit->addAction("&Undo");
+    undoAction->setShortcut(QKeySequence::Undo);
+    connect(undoAction,&QAction::triggered,m_canvas,&CanvasWidget::undo);
+    QAction* redoAction=edit->addAction("&Redo");
+    redoAction->setShortcut(QKeySequence("Ctrl+X"));
+    connect(redoAction,&QAction::triggered,m_canvas,&CanvasWidget::redo);
+
     auto* file=menuBar()->addMenu("&File");
     auto add=[&](const QString& text,const QKeySequence& key,auto slot){ QAction* a=file->addAction(text); a->setShortcut(key); connect(a,&QAction::triggered,this,slot); };
     add("Open image…",QKeySequence::Open,&MainWindow::openImage);

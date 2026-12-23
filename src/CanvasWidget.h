@@ -16,6 +16,8 @@ public:
     bool openImage(const QString& path);
     bool saveImage(const QString& path) const;
     void clearCanvas();
+    void undo();
+    void redo();
     QSize imageSize() const { return m_image.size(); }
 signals:
     void strokeChanged();
@@ -26,6 +28,7 @@ protected:
     void mouseReleaseEvent(QMouseEvent*) override;
     void tabletEvent(QTabletEvent*) override;
 private:
+    void pushUndoState(const QImage& image);
     QPointF canvasPoint(const QPointF& widgetPoint) const;
     void addPoint(const QPointF& pos,float pressure,qint64 time);
     void redrawCurrentStroke();
@@ -37,4 +40,7 @@ private:
     bool m_drawing=false;
     bool m_tabletActive=false;
     bool m_redrawPending=false;
+    QVector<QImage> m_undoStack;
+    QVector<QImage> m_redoStack;
+    static constexpr int HistoryLimit=30;
 };
