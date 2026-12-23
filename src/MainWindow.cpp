@@ -55,7 +55,7 @@ void MainWindow::createActions()
     undoAction->setShortcut(QKeySequence::Undo);
     connect(undoAction,&QAction::triggered,m_canvas,&CanvasWidget::undo);
     QAction* redoAction=edit->addAction("&Redo");
-    redoAction->setShortcut(QKeySequence::Redo);
+    redoAction->setShortcut(QKeySequence("Ctrl+X"));
     connect(redoAction,&QAction::triggered,m_canvas,&CanvasWidget::redo);
 
     auto* file=menuBar()->addMenu("&File");
