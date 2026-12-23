@@ -34,4 +34,5 @@ private:
     BrushPreset m_preset;
     BrushRenderOptions m_options;
     bool m_drawing=false;
+    bool m_tabletActive=false;
 };

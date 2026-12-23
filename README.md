@@ -4,6 +4,18 @@ An independent Qt 6 / C++17 painting prototype created as the foundation for a W
 
 **This is not a finished PaintTool SAI replacement and does not contain SYSTEMAX source code.** The UI is a basic development workspace, not yet a recreation of SAI's original interface.
 
+## Latest maintenance update (0.2.1)
+
+- Fixed preset opacity persistence and synchronized the Size/Opacity controls
+  when switching presets.
+- Filtered synthesized mouse events from the mouse drawing path to reduce
+  duplicate tablet strokes.
+- Added the resource directory placeholders required by the CMake post-build
+  copy step.
+
+These are source-level fixes. This environment does not have Qt 6 available,
+so a Windows/MSVC build and physical tablet test are still required.
+
 ## Current features
 
 - Qt Widgets desktop application.

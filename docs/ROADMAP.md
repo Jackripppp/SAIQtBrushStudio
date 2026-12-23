@@ -41,3 +41,12 @@
 - [ ] GPU acceleration if needed
 - [ ] Stabilization modes and latency tuning
 - [ ] Tablet tilt, rotation and per-device calibration
+
+
+## Maintenance pass 0.2.1
+
+- [x] Fix opacity slider persistence in the active preset.
+- [x] Synchronize size and opacity controls when changing presets.
+- [x] Ignore synthesized mouse events in the tablet drawing path.
+- [x] Add resource directory placeholders and `.gitignore`.
+- [ ] Build with Qt 6/MSVC on Windows and verify tablet behavior on hardware.

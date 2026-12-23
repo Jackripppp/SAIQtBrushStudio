@@ -17,6 +17,7 @@
 #include <QStatusBar>
 #include <QAction>
 #include <QCoreApplication>
+#include <QSignalBlocker>
 
 MainWindow::MainWindow(QWidget* parent):QMainWindow(parent)
 {
@@ -71,8 +72,14 @@ void MainWindow::loadPresetList()
 void MainWindow::loadPreset()
 {
     const int i=m_presets->currentIndex(); if(i<0||i>=m_loadedPresets.size()) return;
-    m_canvas->setPreset(m_loadedPresets[i]);
-    m_size->setValue(qBound(1,int(m_loadedPresets[i].baseSize),500));
+    const BrushPreset& preset = m_loadedPresets[i];
+    m_canvas->setPreset(preset);
+    // Loading a preset must update the controls without firing their change
+    // handlers and accidentally modifying the preset being loaded.
+    const QSignalBlocker sizeBlocker(m_size);
+    const QSignalBlocker opacityBlocker(m_opacity);
+    m_size->setValue(qBound(1, qRound(preset.baseSize), 500));
+    m_opacity->setValue(qBound(1, qRound(preset.depth), 100));
 }
 void MainWindow::updateSize(int value)
 {
@@ -83,7 +90,9 @@ void MainWindow::updateSize(int value)
 void MainWindow::updateOpacity(int value)
 {
     if(m_presets->currentIndex()<0) return;
-    BrushPreset p=m_loadedPresets[m_presets->currentIndex()]; p.depth=float(value); m_canvas->setPreset(p);
+    BrushPreset& preset = m_loadedPresets[m_presets->currentIndex()];
+    preset.depth = float(value);
+    m_canvas->setPreset(preset);
 }
 void MainWindow::chooseColor()
 {

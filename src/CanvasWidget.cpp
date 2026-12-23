@@ -44,17 +44,31 @@ void CanvasWidget::redrawCurrentStroke()
 }
 void CanvasWidget::mousePressEvent(QMouseEvent* e)
 {
+    // Qt/OS tablet stacks may synthesize mouse events for the same pen stroke.
+    // Process only physical mouse events here; tablet input has its own path.
+    if (m_tabletActive || e->source() != Qt::MouseEventNotSynthesized) {
+        e->ignore();
+        return;
+    }
     if(e->button()!=Qt::LeftButton) return;
     m_drawing=true; m_points.clear(); m_strokeBase=m_image;
     addPoint(canvasPoint(e->position()),1.0f,QDateTime::currentMSecsSinceEpoch());
 }
 void CanvasWidget::mouseMoveEvent(QMouseEvent* e)
 {
+    if (m_tabletActive || e->source() != Qt::MouseEventNotSynthesized) {
+        e->ignore();
+        return;
+    }
     if(m_drawing && (e->buttons()&Qt::LeftButton))
         addPoint(canvasPoint(e->position()),1.0f,QDateTime::currentMSecsSinceEpoch());
 }
 void CanvasWidget::mouseReleaseEvent(QMouseEvent* e)
 {
+    if (m_tabletActive || e->source() != Qt::MouseEventNotSynthesized) {
+        e->ignore();
+        return;
+    }
     if(!m_drawing || e->button()!=Qt::LeftButton) return;
     addPoint(canvasPoint(e->position()),1.0f,QDateTime::currentMSecsSinceEpoch());
     m_drawing=false; m_strokeBase=QImage(); emit strokeChanged();
@@ -63,6 +77,7 @@ void CanvasWidget::tabletEvent(QTabletEvent* e)
 {
     const float pressure=e->pressure()>0?float(e->pressure()):0.01f;
     if(e->type()==QEvent::TabletPress) {
+        m_tabletActive=true;
         m_drawing=true; m_points.clear(); m_strokeBase=m_image;
         addPoint(canvasPoint(e->position()),pressure,e->timestamp()); e->accept(); return;
     }
@@ -71,8 +86,9 @@ void CanvasWidget::tabletEvent(QTabletEvent* e)
     }
     if(e->type()==QEvent::TabletRelease && m_drawing) {
         addPoint(canvasPoint(e->position()),pressure,e->timestamp());
-        m_drawing=false; m_strokeBase=QImage(); emit strokeChanged(); e->accept(); return;
+        m_drawing=false; m_tabletActive=false; m_strokeBase=QImage(); emit strokeChanged(); e->accept(); return;
     }
+    if (e->type() == QEvent::TabletRelease) m_tabletActive = false;
     e->ignore();
 }
 bool CanvasWidget::openImage(const QString& path)
