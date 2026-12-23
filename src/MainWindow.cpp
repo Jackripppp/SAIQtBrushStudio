@@ -18,6 +18,8 @@
 #include <QAction>
 #include <QCoreApplication>
 #include <QSignalBlocker>
+#include <QListWidget>
+#include <QListWidgetItem>
 
 MainWindow::MainWindow(QWidget* parent):QMainWindow(parent)
 {
@@ -39,32 +41,54 @@ MainWindow::MainWindow(QWidget* parent):QMainWindow(parent)
     auto* texButton=new QPushButton("Load texture…",panel); layout->addWidget(texButton);
     layout->addStretch(1); panel->setLayout(layout); dock->setWidget(panel);
     addDockWidget(Qt::RightDockWidgetArea,dock);
+
+    auto* layersDock=new QDockWidget("Layers",this);
+    auto* layersPanel=new QWidget(layersDock); auto* layersLayout=new QVBoxLayout(layersPanel);
+    m_layerList=new QListWidget(layersPanel);
+    m_layerList->setSelectionMode(QAbstractItemView::SingleSelection);
+    layersLayout->addWidget(m_layerList);
+    auto* layerButtons=new QHBoxLayout();
+    auto addButton=[&](const QString& text,auto slot) { auto* button=new QPushButton(text,layersPanel); layerButtons->addWidget(button); connect(button,&QPushButton::clicked,this,slot); };
+    addButton("+",&MainWindow::addLayer);
+    addButton("-",&MainWindow::deleteLayer);
+    addButton("Up",&MainWindow::moveLayerUp);
+    addButton("Down",&MainWindow::moveLayerDown);
+    layersLayout->addLayout(layerButtons);
+    auto* mergeButton=new QPushButton("Merge Down",layersPanel); layersLayout->addWidget(mergeButton);
+    connect(mergeButton,&QPushButton::clicked,this,&MainWindow::mergeLayerDown);
+    layersLayout->addWidget(new QLabel("Layer opacity",layersPanel));
+    m_layerOpacity=new QSlider(Qt::Horizontal,layersPanel); m_layerOpacity->setRange(0,100); m_layerOpacity->setValue(100);
+    layersLayout->addWidget(m_layerOpacity);
+    layersDock->setWidget(layersPanel); addDockWidget(Qt::RightDockWidgetArea,layersDock);
+    tabifyDockWidget(dock,layersDock); layersDock->raise();
+
     connect(m_presets,&QComboBox::currentIndexChanged,this,&MainWindow::loadPreset);
     connect(m_size,&QSlider::valueChanged,this,&MainWindow::updateSize);
     connect(m_opacity,&QSlider::valueChanged,this,&MainWindow::updateOpacity);
     connect(colorButton,&QPushButton::clicked,this,&MainWindow::chooseColor);
     connect(maskButton,&QPushButton::clicked,this,&MainWindow::chooseBrushMask);
     connect(texButton,&QPushButton::clicked,this,&MainWindow::chooseTexture);
-    loadPresetList();
-    statusBar()->showMessage("Ready — mouse input supported; tablet pressure depends on device/Qt driver.");
+    connect(m_layerList,&QListWidget::currentRowChanged,this,&MainWindow::layerSelectionChanged);
+    connect(m_layerList,&QListWidget::itemChanged,this,&MainWindow::layerItemChanged);
+    connect(m_layerOpacity,&QSlider::valueChanged,this,&MainWindow::updateLayerOpacity);
+    connect(m_canvas,&CanvasWidget::layersChanged,this,&MainWindow::refreshLayers);
+    loadPresetList(); refreshLayers();
+    statusBar()->showMessage("Ready — layers supported; tablet pressure depends on device/Qt driver.");
 }
 void MainWindow::createActions()
 {
     auto* edit=menuBar()->addMenu("&Edit");
-    QAction* undoAction=edit->addAction("&Undo");
-    undoAction->setShortcut(QKeySequence::Undo);
+    QAction* undoAction=edit->addAction("&Undo"); undoAction->setShortcut(QKeySequence::Undo);
     connect(undoAction,&QAction::triggered,m_canvas,&CanvasWidget::undo);
-    QAction* redoAction=edit->addAction("&Redo");
-    redoAction->setShortcut(QKeySequence("Ctrl+X"));
+    QAction* redoAction=edit->addAction("&Redo"); redoAction->setShortcut(QKeySequence("Ctrl+X"));
     connect(redoAction,&QAction::triggered,m_canvas,&CanvasWidget::redo);
-
     auto* file=menuBar()->addMenu("&File");
     auto add=[&](const QString& text,const QKeySequence& key,auto slot){ QAction* a=file->addAction(text); a->setShortcut(key); connect(a,&QAction::triggered,this,slot); };
     add("Open image…",QKeySequence::Open,&MainWindow::openImage);
     add("Save image…",QKeySequence::Save,&MainWindow::saveImage);
     add("Export PNG…",QKeySequence("Ctrl+Shift+E"),&MainWindow::exportPng);
     file->addSeparator();
-    QAction* clear=file->addAction("Clear canvas"); connect(clear,&QAction::triggered,m_canvas,&CanvasWidget::clearCanvas);
+    QAction* clear=file->addAction("Clear active layer"); connect(clear,&QAction::triggered,m_canvas,&CanvasWidget::clearCanvas);
 }
 void MainWindow::loadPresetList()
 {
@@ -80,14 +104,10 @@ void MainWindow::loadPresetList()
 void MainWindow::loadPreset()
 {
     const int i=m_presets->currentIndex(); if(i<0||i>=m_loadedPresets.size()) return;
-    const BrushPreset& preset = m_loadedPresets[i];
-    m_canvas->setPreset(preset);
-    // Loading a preset must update the controls without firing their change
-    // handlers and accidentally modifying the preset being loaded.
-    const QSignalBlocker sizeBlocker(m_size);
-    const QSignalBlocker opacityBlocker(m_opacity);
-    m_size->setValue(qBound(1, qRound(preset.baseSize), 500));
-    m_opacity->setValue(qBound(1, qRound(preset.depth), 100));
+    const BrushPreset& preset=m_loadedPresets[i]; m_canvas->setPreset(preset);
+    const QSignalBlocker sizeBlocker(m_size); const QSignalBlocker opacityBlocker(m_opacity);
+    m_size->setValue(qBound(1,qRound(preset.baseSize),500));
+    m_opacity->setValue(qBound(1,qRound(preset.depth),100));
 }
 void MainWindow::updateSize(int value)
 {
@@ -98,8 +118,7 @@ void MainWindow::updateSize(int value)
 void MainWindow::updateOpacity(int value)
 {
     if(m_presets->currentIndex()<0) return;
-    BrushPreset& preset = m_loadedPresets[m_presets->currentIndex()];
-    preset.depth = float(value);
+    BrushPreset& preset=m_loadedPresets[m_presets->currentIndex()]; preset.depth=float(value);
     m_canvas->setPreset(preset);
 }
 void MainWindow::chooseColor()
@@ -135,3 +154,43 @@ void MainWindow::exportPng()
     if(p.isEmpty()) return; if(!p.endsWith(".png",Qt::CaseInsensitive)) p+=".png";
     if(!m_canvas->saveImage(p)) QMessageBox::warning(this,"Export PNG","Could not write PNG.");
 }
+void MainWindow::refreshLayers()
+{
+    if(!m_layerList) return;
+    m_refreshingLayers=true; const auto layers=m_canvas->layerInfo(); const int active=m_canvas->activeLayerIndex();
+    m_layerList->clear();
+    for(int row=layers.size()-1;row>=0;--row) {
+        const LayerInfo& info=layers[row]; auto* item=new QListWidgetItem(info.name,m_layerList);
+        item->setFlags(item->flags()|Qt::ItemIsEditable|Qt::ItemIsUserCheckable|Qt::ItemIsSelectable|Qt::ItemIsEnabled);
+        item->setCheckState(info.visible?Qt::Checked:Qt::Unchecked); item->setData(Qt::UserRole,row);
+    }
+    const int selectedRow=layers.size()-1-active;
+    if(selectedRow>=0) m_layerList->setCurrentRow(selectedRow);
+    const QSignalBlocker blocker(m_layerOpacity);
+    if(active>=0 && active<layers.size()) m_layerOpacity->setValue(layers[active].opacity);
+    m_refreshingLayers=false;
+}
+void MainWindow::layerSelectionChanged(int row)
+{
+    if(m_refreshingLayers || row<0) return;
+    const auto layers=m_canvas->layerInfo(); const int index=layers.size()-1-row;
+    m_canvas->setActiveLayer(index);
+    if(index>=0 && index<layers.size()) { const QSignalBlocker blocker(m_layerOpacity); m_layerOpacity->setValue(layers[index].opacity); }
+}
+void MainWindow::layerItemChanged(QListWidgetItem* item)
+{
+    if(m_refreshingLayers || !item) return;
+    const int index=item->data(Qt::UserRole).toInt();
+    m_canvas->renameLayer(index,item->text());
+    m_canvas->setLayerVisible(index,item->checkState()==Qt::Checked);
+}
+void MainWindow::updateLayerOpacity(int value)
+{
+    if(m_refreshingLayers) return;
+    m_canvas->setLayerOpacity(m_canvas->activeLayerIndex(),value);
+}
+void MainWindow::addLayer() { m_canvas->addLayer(); }
+void MainWindow::deleteLayer() { m_canvas->deleteActiveLayer(); }
+void MainWindow::moveLayerUp() { m_canvas->moveLayer(m_canvas->activeLayerIndex(),1); }
+void MainWindow::moveLayerDown() { m_canvas->moveLayer(m_canvas->activeLayerIndex(),-1); }
+void MainWindow::mergeLayerDown() { m_canvas->mergeLayerDown(m_canvas->activeLayerIndex()); }
