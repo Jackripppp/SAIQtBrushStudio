@@ -13,3 +13,12 @@
 
 This release is still an early prototype. Compilation and hardware tablet
 behavior must be verified on the target Windows/Qt installation.
+
+
+## Unreleased — VEIKK tablet stroke improvements
+- Render incoming tablet segments incrementally instead of replaying the entire stroke after every tablet event.
+- Preserve dab-spacing distance between tablet events so fast pen movement does not create event-boundary gaps or uneven spacing.
+- Repaint only the affected canvas region during a stroke.
+- Replace the near-hard default round-tip profile with a feathered edge to reduce visible individual dab circles.
+- Optimize pixel compositing by using direct QRgb channel access instead of constructing QColor objects for every destination pixel.
+- Keep pressure interpolated between incoming tablet samples.
