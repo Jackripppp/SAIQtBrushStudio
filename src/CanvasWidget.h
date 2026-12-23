@@ -2,7 +2,14 @@
 #include <QWidget>
 #include <QImage>
 #include <QVector>
+#include <QString>
 #include "BrushEngine.h"
+
+struct LayerInfo {
+    QString name;
+    bool visible = true;
+    int opacity = 100;
+};
 
 class CanvasWidget : public QWidget {
     Q_OBJECT
@@ -18,9 +25,22 @@ public:
     void clearCanvas();
     void undo();
     void redo();
-    QSize imageSize() const { return m_image.size(); }
+    QSize imageSize() const { return m_canvasSize; }
+
+    int layerCount() const { return m_layers.size(); }
+    int activeLayerIndex() const { return m_activeLayer; }
+    QVector<LayerInfo> layerInfo() const;
+    void setActiveLayer(int index);
+    void addLayer();
+    void deleteActiveLayer();
+    void renameLayer(int index, const QString& name);
+    void setLayerVisible(int index, bool visible);
+    void setLayerOpacity(int index, int opacity);
+    void moveLayer(int index, int direction);
+    void mergeLayerDown(int index);
 signals:
     void strokeChanged();
+    void layersChanged();
 protected:
     void paintEvent(QPaintEvent*) override;
     void mousePressEvent(QMouseEvent*) override;
@@ -28,19 +48,34 @@ protected:
     void mouseReleaseEvent(QMouseEvent*) override;
     void tabletEvent(QTabletEvent*) override;
 private:
-    void pushUndoState(const QImage& image);
+    struct Layer {
+        QString name;
+        QImage image;
+        bool visible=true;
+        int opacity=100;
+    };
+    struct DocumentState {
+        QVector<Layer> layers;
+        int activeLayer=0;
+    };
+    void pushUndoState(const DocumentState& state);
+    DocumentState captureState(bool restoreStrokeBase=false) const;
+    QImage compositeImage() const;
     QPointF canvasPoint(const QPointF& widgetPoint) const;
     void addPoint(const QPointF& pos,float pressure,qint64 time);
     void redrawCurrentStroke();
     void renderCurrentStroke();
-    QImage m_image, m_strokeBase, m_mask, m_texture;
+    QVector<Layer> m_layers;
+    QSize m_canvasSize=QSize(1200,800);
+    QImage m_strokeBase, m_mask, m_texture;
     QVector<StrokePoint> m_points;
     BrushPreset m_preset;
     BrushRenderOptions m_options;
     bool m_drawing=false;
     bool m_tabletActive=false;
     bool m_redrawPending=false;
-    QVector<QImage> m_undoStack;
-    QVector<QImage> m_redoStack;
+    int m_activeLayer=0;
+    QVector<DocumentState> m_undoStack;
+    QVector<DocumentState> m_redoStack;
     static constexpr int HistoryLimit=30;
 };
