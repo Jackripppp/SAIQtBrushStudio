@@ -6,6 +6,7 @@
 #include <QLineF>
 #include <QFileInfo>
 #include <QtMath>
+#include <cmath>
 
 CanvasWidget::CanvasWidget(QWidget* parent):QWidget(parent),m_image(1200,800,QImage::Format_ARGB32)
 {
