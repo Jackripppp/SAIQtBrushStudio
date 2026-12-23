@@ -29,10 +29,12 @@ private:
     QPointF canvasPoint(const QPointF& widgetPoint) const;
     void addPoint(const QPointF& pos,float pressure,qint64 time);
     void redrawCurrentStroke();
+    void renderCurrentStroke();
     QImage m_image, m_strokeBase, m_mask, m_texture;
     QVector<StrokePoint> m_points;
     BrushPreset m_preset;
     BrushRenderOptions m_options;
     bool m_drawing=false;
     bool m_tabletActive=false;
+    bool m_redrawPending=false;
 };
