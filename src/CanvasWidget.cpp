@@ -76,7 +76,7 @@ void CanvasWidget::mouseReleaseEvent(QMouseEvent* e)
     addPoint(canvasPoint(e->position()),1.0f,QDateTime::currentMSecsSinceEpoch());
     renderCurrentStroke();
     m_redrawPending=false;
-    m_drawing=false; m_strokeBase=QImage(); emit strokeChanged();
+    m_drawing=false; pushUndoState(m_strokeBase); m_strokeBase=QImage(); emit strokeChanged();
 }
 void CanvasWidget::tabletEvent(QTabletEvent* e)
 {
@@ -93,7 +93,7 @@ void CanvasWidget::tabletEvent(QTabletEvent* e)
         addPoint(canvasPoint(e->position()),pressure,e->timestamp());
         renderCurrentStroke();
         m_redrawPending=false;
-        m_drawing=false; m_tabletActive=false; m_strokeBase=QImage(); emit strokeChanged(); e->accept(); return;
+        m_drawing=false; m_tabletActive=false; pushUndoState(m_strokeBase); m_strokeBase=QImage(); emit strokeChanged(); e->accept(); return;
     }
     if (e->type()==QEvent::TabletRelease) m_tabletActive=false;
     e->ignore();
@@ -101,7 +101,41 @@ void CanvasWidget::tabletEvent(QTabletEvent* e)
 bool CanvasWidget::openImage(const QString& path)
 {
     QImage loaded(path); if(loaded.isNull()) return false;
+    pushUndoState(m_image);
+    m_redoStack.clear();
     m_image=loaded.convertToFormat(QImage::Format_ARGB32); m_image=m_image.copy(); update(); return true;
 }
 bool CanvasWidget::saveImage(const QString& path) const { return m_image.save(path); }
-void CanvasWidget::clearCanvas() { m_image.fill(Qt::white); update(); emit strokeChanged(); }
+void CanvasWidget::pushUndoState(const QImage& image)
+{
+    if (image.isNull()) return;
+    m_undoStack.push_back(image.copy());
+    if (m_undoStack.size()>HistoryLimit) m_undoStack.remove(0,m_undoStack.size()-HistoryLimit);
+    m_redoStack.clear();
+}
+
+void CanvasWidget::undo()
+{
+    if (m_drawing || m_undoStack.isEmpty()) return;
+    m_redoStack.push_back(m_image.copy());
+    if (m_redoStack.size()>HistoryLimit) m_redoStack.remove(0,m_redoStack.size()-HistoryLimit);
+    m_image=m_undoStack.takeLast();
+    update(); emit strokeChanged();
+}
+
+void CanvasWidget::redo()
+{
+    if (m_drawing || m_redoStack.isEmpty()) return;
+    m_undoStack.push_back(m_image.copy());
+    if (m_undoStack.size()>HistoryLimit) m_undoStack.remove(0,m_undoStack.size()-HistoryLimit);
+    m_image=m_redoStack.takeLast();
+    update(); emit strokeChanged();
+}
+
+void CanvasWidget::clearCanvas()
+{
+    if (m_drawing) return;
+    pushUndoState(m_image);
+    m_image.fill(Qt::white);
+    update(); emit strokeChanged();
+}
