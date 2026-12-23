@@ -52,9 +52,9 @@ void MainWindow::createActions()
 {
     auto* file=menuBar()->addMenu("&File");
     auto add=[&](const QString& text,const QKeySequence& key,auto slot){ QAction* a=file->addAction(text); a->setShortcut(key); connect(a,&QAction::triggered,this,slot); };
-    add("Open image…",QKeySequence::Open,this,&MainWindow::openImage);
-    add("Save image…",QKeySequence::Save,this,&MainWindow::saveImage);
-    add("Export PNG…",QKeySequence("Ctrl+Shift+E"),this,&MainWindow::exportPng);
+    add("Open image…",QKeySequence::Open,&MainWindow::openImage);
+    add("Save image…",QKeySequence::Save,&MainWindow::saveImage);
+    add("Export PNG…",QKeySequence("Ctrl+Shift+E"),&MainWindow::exportPng);
     file->addSeparator();
     QAction* clear=file->addAction("Clear canvas"); connect(clear,&QAction::triggered,m_canvas,&CanvasWidget::clearCanvas);
 }
