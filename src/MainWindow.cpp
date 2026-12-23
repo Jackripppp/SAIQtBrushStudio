@@ -20,6 +20,7 @@
 #include <QSignalBlocker>
 #include <QListWidget>
 #include <QListWidgetItem>
+#include <QTimer>
 
 MainWindow::MainWindow(QWidget* parent):QMainWindow(parent)
 {
@@ -73,6 +74,7 @@ MainWindow::MainWindow(QWidget* parent):QMainWindow(parent)
     connect(m_layerOpacity,&QSlider::valueChanged,this,&MainWindow::updateLayerOpacity);
     connect(m_canvas,&CanvasWidget::layersChanged,this,&MainWindow::refreshLayers);
     loadPresetList(); refreshLayers();
+    QTimer::singleShot(0,m_canvas,&CanvasWidget::fitCanvas);
     statusBar()->showMessage("Ready — layers supported; tablet pressure depends on device/Qt driver.");
 }
 void MainWindow::createActions()
