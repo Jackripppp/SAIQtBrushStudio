@@ -188,6 +188,13 @@ void MainWindow::createActions()
         if(enabled) selectionAction->setChecked(false);
         m_canvas->setEraserMode(enabled);
     });
+    QAction* brushAction=toolbar->addAction("Brush");
+    brushAction->setShortcut(QKeySequence("B"));
+    brushAction->setToolTip("Brush (B) — return to painting mode");
+    connect(brushAction,&QAction::triggered,this,[selectionAction,eraserAction]() {
+        selectionAction->setChecked(false);
+        eraserAction->setChecked(false);
+    });
 
     auto* file=menuBar()->addMenu("&File");
     auto add=[&](const QString& text,const QKeySequence& key,auto slot){ QAction* a=file->addAction(text); a->setShortcut(key); connect(a,&QAction::triggered,this,slot); };
