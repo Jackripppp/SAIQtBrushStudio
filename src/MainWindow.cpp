@@ -24,6 +24,12 @@
 #include <QTimer>
 #include <QStyle>
 #include <QSize>
+#include <QSettings>
+#include <QClipboard>
+#include <QGuiApplication>
+#include <QInputDialog>
+#include <QMenu>
+#include <QStandardPaths>
 
 MainWindow::MainWindow(QWidget* parent):QMainWindow(parent)
 {
@@ -133,9 +139,21 @@ void MainWindow::createActions()
 
     auto* file=menuBar()->addMenu("&File");
     auto add=[&](const QString& text,const QKeySequence& key,auto slot){ QAction* a=file->addAction(text); a->setShortcut(key); connect(a,&QAction::triggered,this,slot); };
-    add("Open image…",QKeySequence::Open,&MainWindow::openImage);
-    add("Save image…",QKeySequence::Save,&MainWindow::saveImage);
-    add("Export PNG…",QKeySequence("Ctrl+Shift+E"),&MainWindow::exportPng);
+    add("New (N)…",QKeySequence("Ctrl+N"),&MainWindow::newDocument);
+    add("Open (O)…",QKeySequence::Open,&MainWindow::openImage);
+    add("Create from Clipboard (B)",QKeySequence("Ctrl+B"),&MainWindow::createFromClipboard);
+    auto* recentMenu=file->addMenu("Open Recent (R)");
+    connect(recentMenu,&QMenu::aboutToShow,this,&MainWindow::updateRecentFiles);
+    file->addSeparator();
+    add("Save (S)",QKeySequence::Save,&MainWindow::saveImage);
+    add("Save as (A)…",QKeySequence("Shift+Ctrl+S"),&MainWindow::saveAs);
+    auto* exportMenu=file->addMenu("Export as (E)");
+    QAction* exportPngAction=exportMenu->addAction("PNG…");
+    connect(exportPngAction,&QAction::triggered,this,&MainWindow::exportAs);
+    QAction* exportJpegAction=exportMenu->addAction("JPEG…");
+    connect(exportJpegAction,&QAction::triggered,this,[this](){ exportAs(); });
+    QAction* exportBmpAction=exportMenu->addAction("BMP…");
+    connect(exportBmpAction,&QAction::triggered,this,[this](){ exportAs(); });
     file->addSeparator();
     QAction* clear=file->addAction("Clear active layer"); connect(clear,&QAction::triggered,m_canvas,&CanvasWidget::clearCanvas);
 }
@@ -187,29 +205,96 @@ void MainWindow::chooseTexture()
     if(path.isEmpty()) return; QImage img(path); if(img.isNull()) QMessageBox::warning(this,"Load texture","Could not load image.");
     else m_canvas->setTexture(img);
 }
+void MainWindow::newDocument()
+{
+    bool ok=false;
+    const int width=QInputDialog::getInt(this,"New document","Width (pixels):",1200,1,20000,1,&ok);
+    if(!ok) return;
+    const int height=QInputDialog::getInt(this,"New document","Height (pixels):",800,1,20000,1,&ok);
+    if(!ok) return;
+    m_canvas->newDocument(QSize(width,height));
+    m_currentFilePath.clear();
+    setWindowTitle("Untitled — SAI Qt Brush Studio");
+}
 void MainWindow::openImage()
 {
     const QString p=QFileDialog::getOpenFileName(this,"Open image or PSD",QString(),
         "Images and Photoshop documents (*.png *.jpg *.jpeg *.bmp *.tif *.tiff *.psd);;All files (*.*)");
-    if (p.isEmpty()) return;
-    const bool isPsd = QFileInfo(p).suffix().compare("psd", Qt::CaseInsensitive) == 0;
-    const bool opened = isPsd ? m_canvas->openPsd(p) : m_canvas->openImage(p);
-    if (!opened) QMessageBox::warning(this,"Open image","The image or PSD could not be opened. The current PSD importer supports RGB documents with 8-, 16-, or 32-bit channels and pixel layers.");
+    if(p.isEmpty()) return;
+    const bool isPsd=QFileInfo(p).suffix().compare("psd",Qt::CaseInsensitive)==0;
+    const bool opened=isPsd?m_canvas->openPsd(p):m_canvas->openImage(p);
+    if(!opened) { QMessageBox::warning(this,"Open image","The image or PSD could not be opened."); return; }
+    setCurrentFile(p);
+}
+void MainWindow::createFromClipboard()
+{
+    const QImage image=QGuiApplication::clipboard()->image();
+    if(image.isNull()) { QMessageBox::information(this,"Clipboard","There is no image in the clipboard."); return; }
+    m_canvas->openImage(image,"Clipboard");
+    m_currentFilePath.clear();
+    setWindowTitle("Clipboard — SAI Qt Brush Studio");
+}
+void MainWindow::openRecentFile()
+{
+    auto* action=qobject_cast<QAction*>(sender());
+    if(!action) return;
+    const QString p=action->data().toString();
+    if(p.isEmpty()) return;
+    const bool isPsd=QFileInfo(p).suffix().compare("psd",Qt::CaseInsensitive)==0;
+    const bool opened=isPsd?m_canvas->openPsd(p):m_canvas->openImage(p);
+    if(!opened) { QMessageBox::warning(this,"Open Recent","The file could not be opened."); return; }
+    setCurrentFile(p);
+}
+void MainWindow::setCurrentFile(const QString& path)
+{
+    m_currentFilePath=QFileInfo(path).absoluteFilePath();
+    QSettings settings("Jackripppp","SAIQtBrushStudio");
+    QStringList recent=settings.value("recentFiles").toStringList();
+    recent.removeAll(m_currentFilePath); recent.prepend(m_currentFilePath);
+    while(recent.size()>10) recent.removeLast();
+    settings.setValue("recentFiles",recent);
+    setWindowTitle(QFileInfo(path).fileName()+" — SAI Qt Brush Studio");
+}
+void MainWindow::updateRecentFiles()
+{
+    auto* menu=qobject_cast<QMenu*>(sender());
+    if(!menu) return;
+    menu->clear();
+    QSettings settings("Jackripppp","SAIQtBrushStudio");
+    const QStringList recent=settings.value("recentFiles").toStringList();
+    for(const QString& path:recent) {
+        if(!QFileInfo::exists(path)) continue;
+        QAction* action=menu->addAction(QFileInfo(path).fileName());
+        action->setToolTip(path); action->setData(path);
+        connect(action,&QAction::triggered,this,&MainWindow::openRecentFile);
+    }
+    if(menu->isEmpty()) { QAction* empty=menu->addAction("No recent files"); empty->setEnabled(false); }
 }
 void MainWindow::saveImage()
 {
-    const QString p=QFileDialog::getSaveFileName(this,"Save image or layered PSD",QString(),
-        "PNG (*.png);;JPEG (*.jpg *.jpeg);;BMP (*.bmp);;Layered Photoshop PSD (*.psd)");
-    if (p.isEmpty()) return;
-    const bool isPsd = QFileInfo(p).suffix().compare("psd", Qt::CaseInsensitive) == 0;
-    const bool saved = isPsd ? m_canvas->savePsd(p) : m_canvas->saveImage(p);
-    if (!saved) QMessageBox::warning(this,"Save image","The image or PSD could not be saved.");
+    if(m_currentFilePath.isEmpty()) { saveAs(); return; }
+    const bool isPsd=QFileInfo(m_currentFilePath).suffix().compare("psd",Qt::CaseInsensitive)==0;
+    const bool saved=isPsd?m_canvas->savePsd(m_currentFilePath):m_canvas->saveImage(m_currentFilePath);
+    if(!saved) QMessageBox::warning(this,"Save","Could not save the current document.");
 }
-void MainWindow::exportPng()
+void MainWindow::saveAs()
 {
-    QString p=QFileDialog::getSaveFileName(this,"Export PNG",QString(),"PNG (*.png)");
-    if(p.isEmpty()) return; if(!p.endsWith(".png",Qt::CaseInsensitive)) p+=".png";
-    if(!m_canvas->saveImage(p)) QMessageBox::warning(this,"Export PNG","Could not write PNG.");
+    QString p=QFileDialog::getSaveFileName(this,"Save document as",m_currentFilePath,
+        "Layered Photoshop PSD (*.psd);;PNG (*.png);;JPEG (*.jpg *.jpeg);;BMP (*.bmp)");
+    if(p.isEmpty()) return;
+    if(QFileInfo(p).suffix().isEmpty()) p+=".psd";
+    const bool isPsd=QFileInfo(p).suffix().compare("psd",Qt::CaseInsensitive)==0;
+    const bool saved=isPsd?m_canvas->savePsd(p):m_canvas->saveImage(p);
+    if(!saved) { QMessageBox::warning(this,"Save As","Could not save the document."); return; }
+    setCurrentFile(p);
+}
+void MainWindow::exportAs()
+{
+    QString p=QFileDialog::getSaveFileName(this,"Export image",QString(),
+        "PNG (*.png);;JPEG (*.jpg *.jpeg);;BMP (*.bmp)");
+    if(p.isEmpty()) return;
+    if(QFileInfo(p).suffix().isEmpty()) p+=".png";
+    if(!m_canvas->saveImage(p)) QMessageBox::warning(this,"Export","Could not export the image.");
 }
 void MainWindow::refreshLayers()
 {
