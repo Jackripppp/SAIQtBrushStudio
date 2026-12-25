@@ -22,6 +22,7 @@
 #include <QListWidgetItem>
 #include <QAbstractItemModel>
 #include <QTimer>
+#include <QEventLoop>
 #include <QStyle>
 #include <QSize>
 #include <QSettings>
