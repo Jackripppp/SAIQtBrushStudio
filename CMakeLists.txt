@@ -30,6 +30,8 @@ add_executable(SAIQtBrushStudio
     src/StrokeProcessor.h src/StrokeProcessor.cpp
     src/PsdDocumentIO.h src/PsdDocumentIO.cpp
 )
+set_property(TARGET SAIQtBrushStudio PROPERTY CXX_STANDARD 17)
+target_include_directories(SAIQtBrushStudio PRIVATE ${psd_sdk_SOURCE_DIR}/src/Psd)
 target_link_libraries(SAIQtBrushStudio PRIVATE Qt6::Core Qt6::Gui Qt6::Widgets Psd)
 
 add_custom_command(TARGET SAIQtBrushStudio POST_BUILD
