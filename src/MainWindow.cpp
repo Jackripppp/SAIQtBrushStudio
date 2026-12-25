@@ -21,6 +21,8 @@
 #include <QListWidget>
 #include <QListWidgetItem>
 #include <QTimer>
+#include <QStyle>
+#include <QSize>
 
 MainWindow::MainWindow(QWidget* parent):QMainWindow(parent)
 {
@@ -80,17 +82,40 @@ MainWindow::MainWindow(QWidget* parent):QMainWindow(parent)
 void MainWindow::createActions()
 {
     auto* edit=menuBar()->addMenu("&Edit");
-    QAction* undoAction=edit->addAction("&Undo"); undoAction->setShortcut(QKeySequence::Undo);
+    QAction* undoAction=edit->addAction("&Undo");
+    undoAction->setShortcut(QKeySequence::Undo);
+    undoAction->setIcon(style()->standardIcon(QStyle::SP_ArrowBack));
+    undoAction->setToolTip("Undo (Ctrl+Z)");
     connect(undoAction,&QAction::triggered,m_canvas,&CanvasWidget::undo);
-    QAction* redoAction=edit->addAction("&Redo"); redoAction->setShortcut(QKeySequence("Ctrl+X"));
+
+    QAction* redoAction=edit->addAction("&Redo");
+    redoAction->setShortcut(QKeySequence("Ctrl+X"));
+    redoAction->setIcon(style()->standardIcon(QStyle::SP_ArrowForward));
+    redoAction->setToolTip("Redo (Ctrl+X)");
     connect(redoAction,&QAction::triggered,m_canvas,&CanvasWidget::redo);
+
     auto* view=menuBar()->addMenu("&View");
     QAction* fitAction=view->addAction("Fit Canvas");
     fitAction->setShortcut(QKeySequence("Ctrl+0"));
+    fitAction->setIcon(style()->standardIcon(QStyle::SP_DialogResetButton));
+    fitAction->setToolTip("Fit Canvas (Ctrl+0)");
     connect(fitAction,&QAction::triggered,m_canvas,&CanvasWidget::fitCanvas);
+
     QAction* actualAction=view->addAction("Actual Size (100%)");
     actualAction->setShortcut(QKeySequence("Ctrl+1"));
     connect(actualAction,&QAction::triggered,m_canvas,&CanvasWidget::actualSize);
+
+    // Compact top toolbar, following the original SAI command strip.
+    auto* toolbar=addToolBar("Canvas");
+    toolbar->setMovable(false);
+    toolbar->setFloatable(false);
+    toolbar->setToolButtonStyle(Qt::ToolButtonIconOnly);
+    toolbar->setIconSize(QSize(16,16));
+    toolbar->addAction(undoAction);
+    toolbar->addAction(redoAction);
+    toolbar->addSeparator();
+    toolbar->addAction(fitAction);
+
     auto* file=menuBar()->addMenu("&File");
     auto add=[&](const QString& text,const QKeySequence& key,auto slot){ QAction* a=file->addAction(text); a->setShortcut(key); connect(a,&QAction::triggered,this,slot); };
     add("Open image…",QKeySequence::Open,&MainWindow::openImage);
