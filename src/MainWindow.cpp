@@ -268,7 +268,7 @@ void MainWindow::updateRecentFiles()
         action->setToolTip(path); action->setData(path);
         connect(action,&QAction::triggered,this,&MainWindow::openRecentFile);
     }
-    if(menu->isEmpty()) { QAction* empty=menu->addAction("No recent files"); empty->setEnabled(false); }
+    if(menu->actions().isEmpty()) { QAction* empty=menu->addAction("No recent files"); empty->setEnabled(false); }
 }
 void MainWindow::saveImage()
 {
