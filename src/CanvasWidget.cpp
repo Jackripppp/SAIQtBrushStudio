@@ -120,7 +120,8 @@ void CanvasWidget::renderCurrentStroke()
 {
     if(m_strokeBase.isNull() || m_points.isEmpty() || m_activeLayer<0 || m_activeLayer>=m_layers.size()) return;
     m_layers[m_activeLayer].image=m_strokeBase;
-    BrushEngine::renderStroke(m_layers[m_activeLayer].image,m_points,m_preset,m_options,m_mask,m_texture);
+    BrushEngine::renderStroke(m_layers[m_activeLayer].image,m_points,m_preset,m_options,m_mask,m_texture,
+                              m_hasSelection ? m_selectionRect.toAlignedRect() : QRect());
     update();
 }
 void CanvasWidget::redrawCurrentStroke()
