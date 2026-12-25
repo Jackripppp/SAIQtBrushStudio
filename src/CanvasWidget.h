@@ -12,6 +12,7 @@ struct LayerInfo {
     QString name;
     bool visible = true;
     int opacity = 100;
+    QString blendMode = "Normal";
 };
 
 class CanvasWidget : public QWidget {
@@ -45,6 +46,7 @@ public:
     void renameLayer(int index, const QString& name);
     void setLayerVisible(int index, bool visible);
     void setLayerOpacity(int index, int opacity);
+    void setLayerBlendMode(int index, const QString& mode);
     void moveLayer(int index, int direction);
     void reorderLayer(int fromIndex, int toIndex);
     void mergeLayerDown(int index);
@@ -66,6 +68,7 @@ private:
         QImage image;
         bool visible=true;
         int opacity=100;
+        QString blendMode="Normal";
     };
     struct DocumentState {
         QVector<Layer> layers;
