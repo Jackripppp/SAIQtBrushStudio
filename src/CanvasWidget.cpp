@@ -443,6 +443,12 @@ void CanvasWidget::setSelectionMode(bool enabled)
     update();
 }
 
+void CanvasWidget::setEraserMode(bool enabled)
+{
+    m_eraserMode=enabled;
+    update();
+}
+
 void CanvasWidget::clearSelection()
 {
     m_hasSelection=false;
