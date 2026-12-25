@@ -109,7 +109,13 @@ void CanvasWidget::paintEvent(QPaintEvent*)
 }
 void CanvasWidget::addPoint(const QPointF& pos,float pressure,qint64 time)
 {
-    StrokePoint p; p.position=pos; p.pressure=qBound(0.01f,pressure,1.0f); p.timestampMs=time;
+    StrokePoint p;
+    p.position=pos;
+    // 100 is neutral. Lower values make light pen pressure produce less
+    // response; higher values make light pressure more responsive.
+    const float sensitivityGamma=std::pow(2.0f,(100.0f-float(m_pressureSensitivity))/100.0f);
+    p.pressure=qBound(0.01f,std::pow(qBound(0.01f,pressure,1.0f),sensitivityGamma),1.0f);
+    p.timestampMs=time;
     if(!m_points.isEmpty() && QLineF(m_points.back().position,p.position).length()<0.25)
         m_points.back()=p;
     else
@@ -485,6 +491,10 @@ void CanvasWidget::setEraserMode(bool enabled)
     m_eraserMode=enabled;
     m_options.erase=enabled;
     update();
+}
+void CanvasWidget::setPressureSensitivity(int value)
+{
+    m_pressureSensitivity=qBound(0,value,200);
 }
 
 void CanvasWidget::clearSelection()
