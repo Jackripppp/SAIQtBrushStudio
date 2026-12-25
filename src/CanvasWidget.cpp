@@ -207,17 +207,54 @@ void CanvasWidget::mouseReleaseEvent(QMouseEvent* e)
 void CanvasWidget::tabletEvent(QTabletEvent* e)
 {
     const float pressure=e->pressure()>0?float(e->pressure()):0.01f;
+    const QPointF position=canvasPoint(e->position());
+
+    // VEIKK and other pen tablets deliver QTabletEvents rather than the
+    // synthesized mouse events used by the marquee tool. Handle selection
+    // here so pen input follows the same selection path as a mouse.
+    if(e->type()==QEvent::TabletPress && m_selectionMode) {
+        setFocus(Qt::MouseFocusReason);
+        m_tabletActive=true;
+        m_selecting=true;
+        m_selectionAnchor=position;
+        m_selectionRect=QRectF(position,position);
+        m_hasSelection=true;
+        update();
+        e->accept();
+        return;
+    }
+    if(e->type()==QEvent::TabletMove && m_tabletActive && m_selecting && m_selectionMode) {
+        m_selectionRect=QRectF(m_selectionAnchor,position).normalized();
+        update();
+        e->accept();
+        return;
+    }
+    if(e->type()==QEvent::TabletRelease && m_tabletActive && m_selecting) {
+        m_selectionRect=QRectF(m_selectionAnchor,position).normalized();
+        m_selecting=false;
+        m_tabletActive=false;
+        if(m_selectionRect.width()<1.0 || m_selectionRect.height()<1.0) {
+            clearSelection();
+        } else {
+            m_selectionRect=m_selectionRect.intersected(QRectF(QPointF(0,0),QSizeF(m_canvasSize)));
+            m_hasSelection=!m_selectionRect.isEmpty();
+            update();
+        }
+        e->accept();
+        return;
+    }
+
     if(e->type()==QEvent::TabletPress) {
         if(m_activeLayer<0 || m_activeLayer>=m_layers.size()) { e->ignore(); return; }
         setFocus(Qt::MouseFocusReason);
         m_tabletActive=true; m_drawing=true; m_points.clear(); m_strokeBase=m_layers[m_activeLayer].image;
-        addPoint(canvasPoint(e->position()),pressure,e->timestamp()); e->accept(); return;
+        addPoint(position,pressure,e->timestamp()); e->accept(); return;
     }
     if(e->type()==QEvent::TabletMove && m_drawing) {
-        addPoint(canvasPoint(e->position()),pressure,e->timestamp()); e->accept(); return;
+        addPoint(position,pressure,e->timestamp()); e->accept(); return;
     }
     if(e->type()==QEvent::TabletRelease && m_drawing) {
-        addPoint(canvasPoint(e->position()),pressure,e->timestamp());
+        addPoint(position,pressure,e->timestamp());
         renderCurrentStroke(); m_redrawPending=false; m_drawing=false; m_tabletActive=false;
         pushUndoState(captureState(true)); m_strokeBase=QImage(); emit strokeChanged(); e->accept(); return;
     }
