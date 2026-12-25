@@ -96,6 +96,7 @@ private:
     bool m_selecting=false;
     bool m_hasSelection=false;
     QRectF m_selectionRect;
+    QPointF m_selectionAnchor;
     bool m_tabletActive=false;
     bool m_redrawPending=false;
     qreal m_zoom=1.0;
