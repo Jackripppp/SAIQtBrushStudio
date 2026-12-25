@@ -171,6 +171,30 @@ void MainWindow::createActions()
     toolbar->addAction(redoAction);
     toolbar->addSeparator();
     toolbar->addAction(fitAction);
+    toolbar->addSeparator();
+    QAction* selectionAction=toolbar->addAction("Rectangular Selection");
+    selectionAction->setCheckable(true);
+    selectionAction->setShortcut(QKeySequence("M"));
+    selectionAction->setToolTip("Rectangular Selection (M); Escape or Ctrl+D to deselect");
+    auto* eraserAction=toolbar->addAction(style()->standardIcon(QStyle::SP_DialogDiscardButton),"Eraser");
+    eraserAction->setCheckable(true);
+    eraserAction->setShortcut(QKeySequence("E"));
+    eraserAction->setToolTip("Eraser (E) — uses the current brush preset and pressure");
+    connect(selectionAction,&QAction::toggled,this,[this,eraserAction](bool enabled) {
+        if(enabled) eraserAction->setChecked(false);
+        m_canvas->setSelectionMode(enabled);
+    });
+    connect(eraserAction,&QAction::toggled,this,[this,selectionAction](bool enabled) {
+        if(enabled) selectionAction->setChecked(false);
+        m_canvas->setEraserMode(enabled);
+    });
+    QAction* brushAction=toolbar->addAction("Brush");
+    brushAction->setShortcut(QKeySequence("B"));
+    brushAction->setToolTip("Brush (B) — return to painting mode");
+    connect(brushAction,&QAction::triggered,this,[selectionAction,eraserAction]() {
+        selectionAction->setChecked(false);
+        eraserAction->setChecked(false);
+    });
 
     auto* file=menuBar()->addMenu("&File");
     auto add=[&](const QString& text,const QKeySequence& key,auto slot){ QAction* a=file->addAction(text); a->setShortcut(key); connect(a,&QAction::triggered,this,slot); };
