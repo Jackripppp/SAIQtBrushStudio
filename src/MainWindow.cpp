@@ -30,6 +30,14 @@
 #include <QInputDialog>
 #include <QMenu>
 #include <QStandardPaths>
+#include <QProgressBar>
+#include <QTimer>
+#include <QCoreApplication>
+#ifdef Q_OS_WIN
+#include <windows.h>
+#include <psapi.h>
+#pragma comment(lib, "Psapi.lib")
+#endif
 
 MainWindow::MainWindow(QWidget* parent):QMainWindow(parent)
 {
@@ -98,6 +106,25 @@ MainWindow::MainWindow(QWidget* parent):QMainWindow(parent)
     connect(m_canvas,&CanvasWidget::layersChanged,this,&MainWindow::refreshLayers);
     loadPresetList(); refreshLayers();
     QTimer::singleShot(0,m_canvas,&CanvasWidget::fitCanvas);
+    // Thin SAI-style status lines at the bottom edge of the window.
+    m_saveIndicator=new QProgressBar(this);
+    m_saveIndicator->setRange(0,0); // Busy state: QImage/PSD writers do not expose byte-level progress.
+    m_saveIndicator->setTextVisible(false);
+    m_saveIndicator->setFixedSize(180,3);
+    m_saveIndicator->setStyleSheet("QProgressBar{border:0;background:transparent;} QProgressBar::chunk{background:#e04444;}");
+    m_saveIndicator->hide();
+    m_memoryIndicator=new QProgressBar(this);
+    m_memoryIndicator->setRange(0,100);
+    m_memoryIndicator->setValue(0);
+    m_memoryIndicator->setTextVisible(false);
+    m_memoryIndicator->setFixedSize(460,3);
+    m_memoryIndicator->setStyleSheet("QProgressBar{border:0;background:#d7d7d7;} QProgressBar::chunk{background:#168fe5;}");
+    statusBar()->addPermanentWidget(m_saveIndicator);
+    statusBar()->addPermanentWidget(m_memoryIndicator);
+    m_memoryTimer=new QTimer(this);
+    connect(m_memoryTimer,&QTimer::timeout,this,&MainWindow::updateMemoryIndicator);
+    m_memoryTimer->start(1000);
+    updateMemoryIndicator();
     statusBar()->showMessage("Ready — layers supported; tablet pressure depends on device/Qt driver.");
 }
 void MainWindow::createActions()
@@ -294,7 +321,10 @@ void MainWindow::exportAs()
         "PNG (*.png);;JPEG (*.jpg *.jpeg);;BMP (*.bmp)");
     if(p.isEmpty()) return;
     if(QFileInfo(p).suffix().isEmpty()) p+=".png";
-    if(!m_canvas->saveImage(p)) QMessageBox::warning(this,"Export","Could not export the image.");
+    beginSaveIndicator();
+    const bool saved=m_canvas->saveImage(p);
+    endSaveIndicator();
+    if(!saved) QMessageBox::warning(this,"Export","Could not export the image.");
 }
 void MainWindow::refreshLayers()
 {
@@ -336,3 +366,38 @@ void MainWindow::deleteLayer() { m_canvas->deleteActiveLayer(); }
 void MainWindow::moveLayerUp() { m_canvas->moveLayer(m_canvas->activeLayerIndex(),1); }
 void MainWindow::moveLayerDown() { m_canvas->moveLayer(m_canvas->activeLayerIndex(),-1); }
 void MainWindow::mergeLayerDown() { m_canvas->mergeLayerDown(m_canvas->activeLayerIndex()); }
+
+void MainWindow::beginSaveIndicator()
+{
+    if(!m_saveIndicator) return;
+    m_saveIndicator->show();
+    m_saveIndicator->setRange(0,0);
+    QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+}
+
+void MainWindow::endSaveIndicator()
+{
+    if(!m_saveIndicator) return;
+    m_saveIndicator->hide();
+    statusBar()->update();
+}
+
+void MainWindow::updateMemoryIndicator()
+{
+#ifdef Q_OS_WIN
+    MEMORYSTATUSEX memory;
+    memory.dwLength=sizeof(memory);
+    PROCESS_MEMORY_COUNTERS_EX process;
+    if(GlobalMemoryStatusEx(&memory) &&
+       GetProcessMemoryInfo(GetCurrentProcess(),
+           reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&process),sizeof(process)) &&
+       memory.ullTotalPhys>0) {
+        const double ratio=double(process.WorkingSetSize)/double(memory.ullTotalPhys);
+        m_memoryIndicator->setValue(qBound(0,qRound(ratio*100.0),100));
+        m_memoryIndicator->setToolTip(QString("SAI Qt Brush Studio memory: %1 MB")
+            .arg(double(process.WorkingSetSize)/(1024.0*1024.0),0,'f',1));
+    }
+#else
+    m_memoryIndicator->setToolTip("Memory indicator is available on Windows.");
+#endif
+}
