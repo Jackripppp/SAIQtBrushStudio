@@ -7,6 +7,7 @@
 struct BrushRenderOptions {
     QColor color = Qt::black;
     float opacity = 1.0f;
+    bool erase = false;
 };
 
 class BrushEngine {
