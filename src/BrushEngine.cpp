@@ -77,6 +77,11 @@ void BrushEngine::renderStroke(QImage& target, const QVector<StrokePoint>& point
             const float a=cov[x]/255.0f;
             if(a<=0.0001f) continue;
             const QColor dst=QColor::fromRgba(dstRow[x]);
+            if(options.erase) {
+                const int remainingAlpha=qBound(0,qRound(dst.alpha()*(1.0f-a)),255);
+                dstRow[x]=qRgba(dst.red(),dst.green(),dst.blue(),remainingAlpha);
+                continue;
+            }
             if(preset.preserveOpacity) {
                 if(dst.alphaF()<=0.0001f) continue;
                 dstRow[x]=qRgba(qRound(options.color.redF()*a*255+dst.redF()*(1-a)*255),
