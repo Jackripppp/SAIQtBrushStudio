@@ -1,4 +1,5 @@
 #include "CanvasWidget.h"
+#include "PsdDocumentIO.h"
 #include <QPainter>
 #include <QMouseEvent>
 #include <QTabletEvent>
@@ -197,6 +198,49 @@ bool CanvasWidget::openImage(const QString& path)
     update(); emit layersChanged(); return true;
 }
 bool CanvasWidget::saveImage(const QString& path) const { return compositeImage().save(path); }
+bool CanvasWidget::openPsd(const QString& path)
+{
+    if (m_drawing) return false;
+    QSize size;
+    QVector<PsdLayerData> imported;
+    QString error;
+    if (!PsdDocumentIO::load(path, size, imported, error) || imported.isEmpty()) return false;
+
+    pushUndoState(captureState());
+    m_canvasSize = size;
+    m_layers.clear();
+    for (const PsdLayerData& source : imported) {
+        Layer layer;
+        layer.name = source.name;
+        layer.image = source.image.convertToFormat(QImage::Format_ARGB32);
+        layer.visible = source.visible;
+        layer.opacity = source.opacity;
+        m_layers.push_back(layer);
+    }
+    m_activeLayer = m_layers.size() - 1;
+    m_zoom = 1.0;
+    m_pan = QPointF();
+    update();
+    emit layersChanged();
+    emit strokeChanged();
+    return true;
+}
+bool CanvasWidget::savePsd(const QString& path) const
+{
+    QVector<PsdLayerData> layers;
+    layers.reserve(m_layers.size());
+    for (const Layer& source : m_layers) {
+        PsdLayerData layer;
+        layer.name = source.name;
+        layer.image = source.image;
+        layer.visible = source.visible;
+        layer.opacity = source.opacity;
+        layers.push_back(layer);
+    }
+    QString error;
+    return PsdDocumentIO::save(path, m_canvasSize, layers, compositeImage(), error);
+}
+
 void CanvasWidget::undo()
 {
     if(m_drawing || m_undoStack.isEmpty()) return;
