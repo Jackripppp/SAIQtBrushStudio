@@ -187,23 +187,32 @@ void MainWindow::createActions()
     selectionAction->setCheckable(true);
     selectionAction->setShortcut(QKeySequence("M"));
     selectionAction->setToolTip("Rectangular Selection (M); Escape or Ctrl+D to deselect");
+    QAction* moveSelectionAction=toolbar->addAction("Move Selection");
+    moveSelectionAction->setCheckable(true);
+    moveSelectionAction->setShortcut(QKeySequence("V"));
+    moveSelectionAction->setToolTip("Move selected pixels (V) — drag inside the selection");
     auto* eraserAction=toolbar->addAction(style()->standardIcon(QStyle::SP_DialogDiscardButton),"Eraser");
     eraserAction->setCheckable(true);
     eraserAction->setShortcut(QKeySequence("E"));
     eraserAction->setToolTip("Eraser (E) — uses the current brush preset and pressure");
-    connect(selectionAction,&QAction::toggled,this,[this,eraserAction](bool enabled) {
-        if(enabled) eraserAction->setChecked(false);
+    connect(selectionAction,&QAction::toggled,this,[this,eraserAction,moveSelectionAction](bool enabled) {
+        if(enabled) { eraserAction->setChecked(false); moveSelectionAction->setChecked(false); }
         m_canvas->setSelectionMode(enabled);
     });
-    connect(eraserAction,&QAction::toggled,this,[this,selectionAction](bool enabled) {
-        if(enabled) selectionAction->setChecked(false);
+    connect(moveSelectionAction,&QAction::toggled,this,[this,selectionAction,eraserAction](bool enabled) {
+        if(enabled) { selectionAction->setChecked(false); eraserAction->setChecked(false); }
+        m_canvas->setSelectionMoveMode(enabled);
+    });
+    connect(eraserAction,&QAction::toggled,this,[this,selectionAction,moveSelectionAction](bool enabled) {
+        if(enabled) { selectionAction->setChecked(false); moveSelectionAction->setChecked(false); }
         m_canvas->setEraserMode(enabled);
     });
     QAction* brushAction=toolbar->addAction("Brush");
     brushAction->setShortcut(QKeySequence("B"));
     brushAction->setToolTip("Brush (B) — return to painting mode");
-    connect(brushAction,&QAction::triggered,this,[selectionAction,eraserAction]() {
+    connect(brushAction,&QAction::triggered,this,[selectionAction,moveSelectionAction,eraserAction]() {
         selectionAction->setChecked(false);
+        moveSelectionAction->setChecked(false);
         eraserAction->setChecked(false);
     });
 

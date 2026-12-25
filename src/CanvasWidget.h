@@ -37,6 +37,7 @@ public:
     void fitCanvas();
     void actualSize();
     void setSelectionMode(bool enabled);
+    void setSelectionMoveMode(bool enabled);
     void setEraserMode(bool enabled);
     void setPressureSensitivity(int value);
     void clearSelection();
@@ -85,6 +86,10 @@ private:
     QPointF canvasPoint(const QPointF& widgetPoint) const;
     QRectF canvasRect() const;
     void addPoint(const QPointF& pos,float pressure,qint64 time);
+    bool beginSelectionMove(const QPointF& position);
+    void updateSelectionMove(const QPointF& position);
+    void finishSelectionMove();
+    void cancelSelectionMove();
     void redrawCurrentStroke();
     void renderCurrentStroke();
     QVector<Layer> m_layers;
@@ -95,6 +100,13 @@ private:
     BrushRenderOptions m_options;
     bool m_drawing=false;
     bool m_selectionMode=false;
+    bool m_selectionMoveMode=false;
+    bool m_movingSelection=false;
+    QPointF m_moveAnchor;
+    QRect m_moveOriginalRect;
+    QPoint m_moveOffset;
+    QImage m_moveImage;
+    DocumentState m_moveBeforeState;
     bool m_eraserMode=false;
     int m_pressureSensitivity=100;
     bool m_selecting=false;
