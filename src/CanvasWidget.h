@@ -25,6 +25,8 @@ public:
     void setTexture(const QImage& texture) { m_texture=texture; }
     bool openImage(const QString& path);
     bool saveImage(const QString& path) const;
+    bool openPsd(const QString& path);
+    bool savePsd(const QString& path) const;
     void clearCanvas();
     void undo();
     void redo();

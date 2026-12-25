@@ -174,13 +174,21 @@ void MainWindow::chooseTexture()
 }
 void MainWindow::openImage()
 {
-    const QString p=QFileDialog::getOpenFileName(this,"Open image",QString(),"Images (*.png *.jpg *.jpeg *.bmp *.tif *.tiff)");
-    if(!p.isEmpty()&&!m_canvas->openImage(p)) QMessageBox::warning(this,"Open image","The image could not be opened.");
+    const QString p=QFileDialog::getOpenFileName(this,"Open image or PSD",QString(),
+        "Images and Photoshop documents (*.png *.jpg *.jpeg *.bmp *.tif *.tiff *.psd);;All files (*.*)");
+    if (p.isEmpty()) return;
+    const bool isPsd = QFileInfo(p).suffix().compare("psd", Qt::CaseInsensitive) == 0;
+    const bool opened = isPsd ? m_canvas->openPsd(p) : m_canvas->openImage(p);
+    if (!opened) QMessageBox::warning(this,"Open image","The image or PSD could not be opened. The current PSD importer supports RGB documents with 8-, 16-, or 32-bit channels and pixel layers.");
 }
 void MainWindow::saveImage()
 {
-    const QString p=QFileDialog::getSaveFileName(this,"Save image",QString(),"PNG (*.png);;JPEG (*.jpg *.jpeg);;BMP (*.bmp)");
-    if(!p.isEmpty()&&!m_canvas->saveImage(p)) QMessageBox::warning(this,"Save image","The image could not be saved.");
+    const QString p=QFileDialog::getSaveFileName(this,"Save image or layered PSD",QString(),
+        "PNG (*.png);;JPEG (*.jpg *.jpeg);;BMP (*.bmp);;Layered Photoshop PSD (*.psd)");
+    if (p.isEmpty()) return;
+    const bool isPsd = QFileInfo(p).suffix().compare("psd", Qt::CaseInsensitive) == 0;
+    const bool saved = isPsd ? m_canvas->savePsd(p) : m_canvas->saveImage(p);
+    if (!saved) QMessageBox::warning(this,"Save image","The image or PSD could not be saved.");
 }
 void MainWindow::exportPng()
 {
