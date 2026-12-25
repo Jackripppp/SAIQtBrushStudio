@@ -217,8 +217,10 @@ bool PsdDocumentIO::save(const QString& path, const QSize& canvasSize,
         if (image.size() != canvasSize) {
             QImage normalized(canvasSize, QImage::Format_ARGB32);
             normalized.fill(Qt::transparent);
-            QPainter painter(&normalized);
-            painter.drawImage(0, 0, image);
+            {
+                QPainter painter(&normalized);
+                painter.drawImage(0, 0, image);
+            }
             image = normalized;
         }
 
@@ -248,8 +250,10 @@ bool PsdDocumentIO::save(const QString& path, const QSize& canvasSize,
     if (merged.size() != canvasSize) {
         QImage normalized(canvasSize, QImage::Format_ARGB32);
         normalized.fill(Qt::transparent);
-        QPainter painter(&normalized);
-        painter.drawImage(0, 0, merged);
+        {
+            QPainter painter(&normalized);
+            painter.drawImage(0, 0, merged);
+        }
         merged = normalized;
     }
     for (int y = 0; y < canvasSize.height(); ++y) {
