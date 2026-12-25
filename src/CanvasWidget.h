@@ -38,6 +38,7 @@ public:
     void actualSize();
     void setSelectionMode(bool enabled);
     void setEraserMode(bool enabled);
+    void setPressureSensitivity(int value);
     void clearSelection();
     bool selectionMode() const { return m_selectionMode; }
 
@@ -95,6 +96,7 @@ private:
     bool m_drawing=false;
     bool m_selectionMode=false;
     bool m_eraserMode=false;
+    int m_pressureSensitivity=100;
     bool m_selecting=false;
     bool m_hasSelection=false;
     QRectF m_selectionRect;
