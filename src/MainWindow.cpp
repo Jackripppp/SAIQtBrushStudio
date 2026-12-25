@@ -23,6 +23,7 @@
 #include <QAbstractItemModel>
 #include <QTimer>
 #include <QEventLoop>
+#include <QElapsedTimer>\n#include <QThread>
 #include <QStyle>
 #include <QSize>
 #include <QSettings>
