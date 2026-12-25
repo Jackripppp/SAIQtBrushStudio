@@ -36,6 +36,9 @@ public:
     QSize imageSize() const { return m_canvasSize; }
     void fitCanvas();
     void actualSize();
+    void setSelectionMode(bool enabled);
+    void clearSelection();
+    bool selectionMode() const { return m_selectionMode; }
 
     int layerCount() const { return m_layers.size(); }
     int activeLayerIndex() const { return m_activeLayer; }
@@ -89,6 +92,10 @@ private:
     BrushPreset m_preset;
     BrushRenderOptions m_options;
     bool m_drawing=false;
+    bool m_selectionMode=false;
+    bool m_selecting=false;
+    bool m_hasSelection=false;
+    QRectF m_selectionRect;
     bool m_tabletActive=false;
     bool m_redrawPending=false;
     qreal m_zoom=1.0;
