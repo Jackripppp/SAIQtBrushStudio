@@ -57,7 +57,8 @@ QImage CanvasWidget::compositeImage() const
     QImage result(m_canvasSize,QImage::Format_ARGB32);
     result.fill(Qt::transparent);
     QPainter painter(&result);
-    for(const Layer& layer:m_layers) {
+    for(int i=0;i<m_layers.size();++i) {
+        const Layer& layer=m_layers[i];
         if(!layer.visible || layer.image.isNull() || layer.opacity<=0) continue;
         painter.setOpacity(qBound(0,layer.opacity,100)/100.0);
         QPainter::CompositionMode mode=QPainter::CompositionMode_SourceOver;
@@ -70,6 +71,8 @@ QImage CanvasWidget::compositeImage() const
         else if(layer.blendMode=="Addition") mode=QPainter::CompositionMode_Plus;
         painter.setCompositionMode(mode);
         painter.drawImage(0,0,layer.image);
+        if(m_movingSelection && i==m_activeLayer && !m_moveImage.isNull())
+            painter.drawImage(m_moveOriginalRect.topLeft()+m_moveOffset,m_moveImage);
         painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
     }
     painter.end();
@@ -149,6 +152,11 @@ void CanvasWidget::mousePressEvent(QMouseEvent* e)
         return;
     }
     if(m_tabletActive || e->source()!=Qt::MouseEventNotSynthesized) { e->ignore(); return; }
+    if(m_selectionMoveMode && e->button()==Qt::LeftButton) {
+        beginSelectionMove(canvasPoint(e->position()));
+        e->accept();
+        return;
+    }
     if(m_selectionMode && e->button()==Qt::LeftButton) {
         const QPointF p=canvasPoint(e->position());
         m_selectionAnchor=p;
@@ -175,6 +183,11 @@ void CanvasWidget::mouseMoveEvent(QMouseEvent* e)
         return;
     }
     if(m_tabletActive || e->source()!=Qt::MouseEventNotSynthesized) { e->ignore(); return; }
+    if(m_movingSelection && (e->buttons()&Qt::LeftButton)) {
+        updateSelectionMove(canvasPoint(e->position()));
+        e->accept();
+        return;
+    }
     if(m_selecting && (e->buttons()&Qt::LeftButton)) {
         m_selectionRect=QRectF(m_selectionAnchor,canvasPoint(e->position())).normalized();
         update();
@@ -193,6 +206,15 @@ void CanvasWidget::mouseReleaseEvent(QMouseEvent* e)
         return;
     }
     if(m_tabletActive || e->source()!=Qt::MouseEventNotSynthesized) { e->ignore(); return; }
+    if(m_movingSelection && e->button()==Qt::LeftButton) {
+        finishSelectionMove();
+        e->accept();
+        return;
+    }
+    if(m_selectionMoveMode && e->button()==Qt::LeftButton) {
+        e->accept();
+        return;
+    }
     if(m_selecting && e->button()==Qt::LeftButton) {
         m_selectionRect=QRectF(m_selectionAnchor,canvasPoint(e->position())).normalized();
         m_selecting=false;
@@ -218,6 +240,25 @@ void CanvasWidget::tabletEvent(QTabletEvent* e)
     // VEIKK and other pen tablets deliver QTabletEvents rather than the
     // synthesized mouse events used by the marquee tool. Handle selection
     // here so pen input follows the same selection path as a mouse.
+    if(e->type()==QEvent::TabletPress && m_selectionMoveMode) {
+        setFocus(Qt::MouseFocusReason);
+        m_tabletActive=true;
+        beginSelectionMove(position);
+        e->accept();
+        return;
+    }
+    if(e->type()==QEvent::TabletMove && m_tabletActive && m_movingSelection && m_selectionMoveMode) {
+        updateSelectionMove(position);
+        e->accept();
+        return;
+    }
+    if(e->type()==QEvent::TabletRelease && m_tabletActive && m_selectionMoveMode) {
+        if(m_movingSelection) finishSelectionMove();
+        m_tabletActive=false;
+        e->accept();
+        return;
+    }
+
     if(e->type()==QEvent::TabletPress && m_selectionMode) {
         setFocus(Qt::MouseFocusReason);
         m_tabletActive=true;
@@ -486,6 +527,86 @@ void CanvasWidget::setSelectionMode(bool enabled)
     update();
 }
 
+void CanvasWidget::setSelectionMoveMode(bool enabled)
+{
+    if(!enabled && m_movingSelection) cancelSelectionMove();
+    m_selectionMoveMode=enabled;
+    setCursor(enabled?Qt::SizeAllCursor:Qt::ArrowCursor);
+    update();
+}
+
+bool CanvasWidget::beginSelectionMove(const QPointF& position)
+{
+    if(m_movingSelection || !m_hasSelection || m_activeLayer<0 || m_activeLayer>=m_layers.size()) return false;
+    const QRect selected=m_selectionRect.toAlignedRect().intersected(QRect(QPoint(0,0),m_canvasSize));
+    if(selected.isEmpty() || !selected.contains(position.toPoint())) return false;
+    m_moveBeforeState=captureState();
+    m_moveOriginalRect=selected;
+    m_moveImage=m_layers[m_activeLayer].image.copy(selected);
+    if(m_moveImage.isNull()) return false;
+    m_moveAnchor=position;
+    m_moveOffset=QPoint();
+    {
+        QPainter painter(&m_layers[m_activeLayer].image);
+        painter.setCompositionMode(QPainter::CompositionMode_Clear);
+        painter.fillRect(selected,Qt::transparent);
+    }
+    m_selectionRect=QRectF(selected);
+    m_movingSelection=true;
+    update();
+    return true;
+}
+
+void CanvasWidget::updateSelectionMove(const QPointF& position)
+{
+    if(!m_movingSelection) return;
+    const QPoint delta(qRound(position.x()-m_moveAnchor.x()),qRound(position.y()-m_moveAnchor.y()));
+    const int maxX=qMax(0,m_canvasSize.width()-m_moveOriginalRect.width());
+    const int maxY=qMax(0,m_canvasSize.height()-m_moveOriginalRect.height());
+    const QPoint target(qBound(0,m_moveOriginalRect.left()+delta.x(),maxX),
+                        qBound(0,m_moveOriginalRect.top()+delta.y(),maxY));
+    m_moveOffset=target-m_moveOriginalRect.topLeft();
+    m_selectionRect=QRectF(m_moveOriginalRect.translated(m_moveOffset));
+    update();
+}
+
+void CanvasWidget::finishSelectionMove()
+{
+    if(!m_movingSelection) return;
+    if(m_moveOffset.isNull()) {
+        m_layers=m_moveBeforeState.layers;
+        m_activeLayer=m_moveBeforeState.activeLayer;
+    } else {
+        pushUndoState(m_moveBeforeState);
+        if(m_activeLayer>=0 && m_activeLayer<m_layers.size()) {
+            QPainter painter(&m_layers[m_activeLayer].image);
+            painter.drawImage(m_moveOriginalRect.topLeft()+m_moveOffset,m_moveImage);
+        }
+    }
+    m_selectionRect=QRectF(m_moveOriginalRect.translated(m_moveOffset));
+    m_movingSelection=false;
+    m_moveImage=QImage();
+    m_moveOriginalRect=QRect();
+    m_moveOffset=QPoint();
+    m_moveBeforeState=DocumentState();
+    update();
+    emit strokeChanged();
+}
+
+void CanvasWidget::cancelSelectionMove()
+{
+    if(!m_movingSelection) return;
+    m_layers=m_moveBeforeState.layers;
+    m_activeLayer=m_moveBeforeState.activeLayer;
+    m_selectionRect=QRectF(m_moveOriginalRect);
+    m_movingSelection=false;
+    m_moveImage=QImage();
+    m_moveOriginalRect=QRect();
+    m_moveOffset=QPoint();
+    m_moveBeforeState=DocumentState();
+    update();
+}
+
 void CanvasWidget::setEraserMode(bool enabled)
 {
     m_eraserMode=enabled;
@@ -499,6 +620,7 @@ void CanvasWidget::setPressureSensitivity(int value)
 
 void CanvasWidget::clearSelection()
 {
+    if(m_movingSelection) cancelSelectionMove();
     m_hasSelection=false;
     m_selecting=false;
     m_selectionRect=QRectF();
@@ -507,6 +629,11 @@ void CanvasWidget::clearSelection()
 
 void CanvasWidget::keyPressEvent(QKeyEvent* e)
 {
+    if(e->key()==Qt::Key_Escape && m_movingSelection) {
+        cancelSelectionMove();
+        e->accept();
+        return;
+    }
     if(e->key()==Qt::Key_Escape && m_hasSelection) {
         clearSelection();
         e->accept();
