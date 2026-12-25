@@ -43,6 +43,8 @@ private:
     QComboBox* m_presets=nullptr;
     QSlider* m_size=nullptr;
     QSlider* m_opacity=nullptr;
+    QSlider* m_pressureSensitivity=nullptr;
+    QLabel* m_pressureSensitivityLabel=nullptr;
     QLabel* m_colorPreview=nullptr;
     QVector<BrushPreset> m_loadedPresets;
     QString m_appDir;

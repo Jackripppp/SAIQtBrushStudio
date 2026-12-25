@@ -56,6 +56,13 @@ MainWindow::MainWindow(QWidget* parent):QMainWindow(parent)
     layout->addWidget(new QLabel("Size")); layout->addWidget(m_size);
     m_opacity=new QSlider(Qt::Horizontal,panel); m_opacity->setRange(1,100); m_opacity->setValue(100);
     layout->addWidget(new QLabel("Opacity")); layout->addWidget(m_opacity);
+    m_pressureSensitivityLabel=new QLabel("Pen Pressure Sensitivity: 100%",panel);
+    layout->addWidget(m_pressureSensitivityLabel);
+    m_pressureSensitivity=new QSlider(Qt::Horizontal,panel);
+    m_pressureSensitivity->setRange(0,200);
+    m_pressureSensitivity->setValue(100);
+    m_pressureSensitivity->setToolTip("Adjust how strongly pen pressure affects brush size and opacity. 100% is neutral.");
+    layout->addWidget(m_pressureSensitivity);
     auto* colorButton=new QPushButton("Choose color",panel); layout->addWidget(colorButton);
     m_colorPreview=new QLabel("Current color: black",panel); layout->addWidget(m_colorPreview);
     auto* maskButton=new QPushButton("Load brush mask…",panel); layout->addWidget(maskButton);
@@ -95,6 +102,10 @@ MainWindow::MainWindow(QWidget* parent):QMainWindow(parent)
     connect(m_presets,&QComboBox::currentIndexChanged,this,&MainWindow::loadPreset);
     connect(m_size,&QSlider::valueChanged,this,&MainWindow::updateSize);
     connect(m_opacity,&QSlider::valueChanged,this,&MainWindow::updateOpacity);
+    connect(m_pressureSensitivity,&QSlider::valueChanged,this,[this](int value) {
+        m_pressureSensitivityLabel->setText(QString("Pen Pressure Sensitivity: %1%").arg(value));
+        m_canvas->setPressureSensitivity(value);
+    });
     connect(colorButton,&QPushButton::clicked,this,&MainWindow::chooseColor);
     connect(maskButton,&QPushButton::clicked,this,&MainWindow::chooseBrushMask);
     connect(texButton,&QPushButton::clicked,this,&MainWindow::chooseTexture);
@@ -171,6 +182,30 @@ void MainWindow::createActions()
     toolbar->addAction(redoAction);
     toolbar->addSeparator();
     toolbar->addAction(fitAction);
+    toolbar->addSeparator();
+    QAction* selectionAction=toolbar->addAction("Rectangular Selection");
+    selectionAction->setCheckable(true);
+    selectionAction->setShortcut(QKeySequence("M"));
+    selectionAction->setToolTip("Rectangular Selection (M); Escape or Ctrl+D to deselect");
+    auto* eraserAction=toolbar->addAction(style()->standardIcon(QStyle::SP_DialogDiscardButton),"Eraser");
+    eraserAction->setCheckable(true);
+    eraserAction->setShortcut(QKeySequence("E"));
+    eraserAction->setToolTip("Eraser (E) — uses the current brush preset and pressure");
+    connect(selectionAction,&QAction::toggled,this,[this,eraserAction](bool enabled) {
+        if(enabled) eraserAction->setChecked(false);
+        m_canvas->setSelectionMode(enabled);
+    });
+    connect(eraserAction,&QAction::toggled,this,[this,selectionAction](bool enabled) {
+        if(enabled) selectionAction->setChecked(false);
+        m_canvas->setEraserMode(enabled);
+    });
+    QAction* brushAction=toolbar->addAction("Brush");
+    brushAction->setShortcut(QKeySequence("B"));
+    brushAction->setToolTip("Brush (B) — return to painting mode");
+    connect(brushAction,&QAction::triggered,this,[selectionAction,eraserAction]() {
+        selectionAction->setChecked(false);
+        eraserAction->setChecked(false);
+    });
 
     auto* file=menuBar()->addMenu("&File");
     auto add=[&](const QString& text,const QKeySequence& key,auto slot){ QAction* a=file->addAction(text); a->setShortcut(key); connect(a,&QAction::triggered,this,slot); };

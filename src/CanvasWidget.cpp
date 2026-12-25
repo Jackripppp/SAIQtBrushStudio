@@ -94,10 +94,28 @@ void CanvasWidget::paintEvent(QPaintEvent*)
     painter.restore();
     painter.setPen(QPen(QColor(25,25,25),1));
     painter.drawRect(target.adjusted(0,0,-1,-1));
+    if(m_hasSelection) {
+        const QRectF selection=QRectF(canvasRect().topLeft()+m_selectionRect.topLeft()*m_zoom,
+                                      m_selectionRect.size()*m_zoom).normalized();
+        painter.save();
+        painter.setClipRect(target);
+        painter.setPen(QPen(Qt::white,1,Qt::DashLine));
+        painter.drawRect(selection);
+        painter.setPen(QPen(Qt::black,1,Qt::DashLine));
+        QPen blackPen= painter.pen(); blackPen.setDashOffset(4); painter.setPen(blackPen);
+        painter.drawRect(selection.adjusted(1,1,-1,-1));
+        painter.restore();
+    }
 }
 void CanvasWidget::addPoint(const QPointF& pos,float pressure,qint64 time)
 {
-    StrokePoint p; p.position=pos; p.pressure=qBound(0.01f,pressure,1.0f); p.timestampMs=time;
+    StrokePoint p;
+    p.position=pos;
+    // 100 is neutral. Lower values make light pen pressure produce less
+    // response; higher values make light pressure more responsive.
+    const float sensitivityGamma=std::pow(2.0f,(100.0f-float(m_pressureSensitivity))/100.0f);
+    p.pressure=qBound(0.01f,std::pow(qBound(0.01f,pressure,1.0f),sensitivityGamma),1.0f);
+    p.timestampMs=time;
     if(!m_points.isEmpty() && QLineF(m_points.back().position,p.position).length()<0.25)
         m_points.back()=p;
     else
@@ -108,7 +126,8 @@ void CanvasWidget::renderCurrentStroke()
 {
     if(m_strokeBase.isNull() || m_points.isEmpty() || m_activeLayer<0 || m_activeLayer>=m_layers.size()) return;
     m_layers[m_activeLayer].image=m_strokeBase;
-    BrushEngine::renderStroke(m_layers[m_activeLayer].image,m_points,m_preset,m_options,m_mask,m_texture);
+    BrushEngine::renderStroke(m_layers[m_activeLayer].image,m_points,m_preset,m_options,m_mask,m_texture,
+                              m_hasSelection ? m_selectionRect.toAlignedRect() : QRect());
     update();
 }
 void CanvasWidget::redrawCurrentStroke()
@@ -130,6 +149,16 @@ void CanvasWidget::mousePressEvent(QMouseEvent* e)
         return;
     }
     if(m_tabletActive || e->source()!=Qt::MouseEventNotSynthesized) { e->ignore(); return; }
+    if(m_selectionMode && e->button()==Qt::LeftButton) {
+        const QPointF p=canvasPoint(e->position());
+        m_selectionAnchor=p;
+        m_selectionRect=QRectF(p,p);
+        m_selecting=true;
+        m_hasSelection=true;
+        update();
+        e->accept();
+        return;
+    }
     if(e->button()!=Qt::LeftButton || m_activeLayer<0 || m_activeLayer>=m_layers.size()) return;
     setFocus(Qt::MouseFocusReason);
     m_drawing=true; m_points.clear(); m_strokeBase=m_layers[m_activeLayer].image;
@@ -146,6 +175,12 @@ void CanvasWidget::mouseMoveEvent(QMouseEvent* e)
         return;
     }
     if(m_tabletActive || e->source()!=Qt::MouseEventNotSynthesized) { e->ignore(); return; }
+    if(m_selecting && (e->buttons()&Qt::LeftButton)) {
+        m_selectionRect=QRectF(m_selectionAnchor,canvasPoint(e->position())).normalized();
+        update();
+        e->accept();
+        return;
+    }
     if(m_drawing && (e->buttons()&Qt::LeftButton))
         addPoint(canvasPoint(e->position()),1.0f,QDateTime::currentMSecsSinceEpoch());
 }
@@ -158,6 +193,18 @@ void CanvasWidget::mouseReleaseEvent(QMouseEvent* e)
         return;
     }
     if(m_tabletActive || e->source()!=Qt::MouseEventNotSynthesized) { e->ignore(); return; }
+    if(m_selecting && e->button()==Qt::LeftButton) {
+        m_selectionRect=QRectF(m_selectionAnchor,canvasPoint(e->position())).normalized();
+        m_selecting=false;
+        if(m_selectionRect.width()<1.0 || m_selectionRect.height()<1.0) clearSelection();
+        else {
+            m_selectionRect=m_selectionRect.intersected(QRectF(QPointF(0,0),QSizeF(m_canvasSize)));
+            m_hasSelection=!m_selectionRect.isEmpty();
+            update();
+        }
+        e->accept();
+        return;
+    }
     if(!m_drawing || e->button()!=Qt::LeftButton) return;
     addPoint(canvasPoint(e->position()),1.0f,QDateTime::currentMSecsSinceEpoch());
     renderCurrentStroke(); m_redrawPending=false; m_drawing=false;
@@ -166,17 +213,54 @@ void CanvasWidget::mouseReleaseEvent(QMouseEvent* e)
 void CanvasWidget::tabletEvent(QTabletEvent* e)
 {
     const float pressure=e->pressure()>0?float(e->pressure()):0.01f;
+    const QPointF position=canvasPoint(e->position());
+
+    // VEIKK and other pen tablets deliver QTabletEvents rather than the
+    // synthesized mouse events used by the marquee tool. Handle selection
+    // here so pen input follows the same selection path as a mouse.
+    if(e->type()==QEvent::TabletPress && m_selectionMode) {
+        setFocus(Qt::MouseFocusReason);
+        m_tabletActive=true;
+        m_selecting=true;
+        m_selectionAnchor=position;
+        m_selectionRect=QRectF(position,position);
+        m_hasSelection=true;
+        update();
+        e->accept();
+        return;
+    }
+    if(e->type()==QEvent::TabletMove && m_tabletActive && m_selecting && m_selectionMode) {
+        m_selectionRect=QRectF(m_selectionAnchor,position).normalized();
+        update();
+        e->accept();
+        return;
+    }
+    if(e->type()==QEvent::TabletRelease && m_tabletActive && m_selecting) {
+        m_selectionRect=QRectF(m_selectionAnchor,position).normalized();
+        m_selecting=false;
+        m_tabletActive=false;
+        if(m_selectionRect.width()<1.0 || m_selectionRect.height()<1.0) {
+            clearSelection();
+        } else {
+            m_selectionRect=m_selectionRect.intersected(QRectF(QPointF(0,0),QSizeF(m_canvasSize)));
+            m_hasSelection=!m_selectionRect.isEmpty();
+            update();
+        }
+        e->accept();
+        return;
+    }
+
     if(e->type()==QEvent::TabletPress) {
         if(m_activeLayer<0 || m_activeLayer>=m_layers.size()) { e->ignore(); return; }
         setFocus(Qt::MouseFocusReason);
         m_tabletActive=true; m_drawing=true; m_points.clear(); m_strokeBase=m_layers[m_activeLayer].image;
-        addPoint(canvasPoint(e->position()),pressure,e->timestamp()); e->accept(); return;
+        addPoint(position,pressure,e->timestamp()); e->accept(); return;
     }
     if(e->type()==QEvent::TabletMove && m_drawing) {
-        addPoint(canvasPoint(e->position()),pressure,e->timestamp()); e->accept(); return;
+        addPoint(position,pressure,e->timestamp()); e->accept(); return;
     }
     if(e->type()==QEvent::TabletRelease && m_drawing) {
-        addPoint(canvasPoint(e->position()),pressure,e->timestamp());
+        addPoint(position,pressure,e->timestamp());
         renderCurrentStroke(); m_redrawPending=false; m_drawing=false; m_tabletActive=false;
         pushUndoState(captureState(true)); m_strokeBase=QImage(); emit strokeChanged(); e->accept(); return;
     }
@@ -394,8 +478,45 @@ void CanvasWidget::wheelEvent(QWheelEvent* e)
     update();
     e->accept();
 }
+void CanvasWidget::setSelectionMode(bool enabled)
+{
+    m_selectionMode=enabled;
+    if(!enabled) m_selecting=false;
+    setCursor(enabled?Qt::CrossCursor:Qt::ArrowCursor);
+    update();
+}
+
+void CanvasWidget::setEraserMode(bool enabled)
+{
+    m_eraserMode=enabled;
+    m_options.erase=enabled;
+    update();
+}
+void CanvasWidget::setPressureSensitivity(int value)
+{
+    m_pressureSensitivity=qBound(0,value,200);
+}
+
+void CanvasWidget::clearSelection()
+{
+    m_hasSelection=false;
+    m_selecting=false;
+    m_selectionRect=QRectF();
+    update();
+}
+
 void CanvasWidget::keyPressEvent(QKeyEvent* e)
 {
+    if(e->key()==Qt::Key_Escape && m_hasSelection) {
+        clearSelection();
+        e->accept();
+        return;
+    }
+    if(e->key()==Qt::Key_D && (e->modifiers()&Qt::ControlModifier)) {
+        clearSelection();
+        e->accept();
+        return;
+    }
     if(e->key()==Qt::Key_Space && !e->isAutoRepeat()) {
         m_spacePressed=true;
         if(!m_panning) setCursor(Qt::OpenHandCursor);
