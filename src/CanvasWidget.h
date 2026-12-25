@@ -44,6 +44,7 @@ public:
     void setLayerVisible(int index, bool visible);
     void setLayerOpacity(int index, int opacity);
     void moveLayer(int index, int direction);
+    void reorderLayer(int fromIndex, int toIndex);
     void mergeLayerDown(int index);
 signals:
     void strokeChanged();
