@@ -3,7 +3,7 @@
 #include <QVector>
 #include "BrushPreset.h"
 class CanvasWidget;
-class QComboBox; class QSlider; class QLabel; class QPushButton; class QListWidget; class QListWidgetItem;
+class QComboBox; class QSlider; class QLabel; class QPushButton; class QListWidget; class QListWidgetItem; class QProgressBar; class QTimer;
 class MainWindow : public QMainWindow {
     Q_OBJECT
 public:
@@ -33,6 +33,9 @@ private slots:
     void moveLayerUp();
     void moveLayerDown();
     void mergeLayerDown();
+    void updateMemoryIndicator();
+    void beginSaveIndicator();
+    void endSaveIndicator();
 private:
     void createActions();
     void loadPresetList();
@@ -48,4 +51,7 @@ private:
     bool m_refreshingLayers=false;
     QString m_currentFilePath;
     QStringList m_recentFiles;
+    QProgressBar* m_saveIndicator=nullptr;
+    QProgressBar* m_memoryIndicator=nullptr;
+    QTimer* m_memoryTimer=nullptr;
 };
