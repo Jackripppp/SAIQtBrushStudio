@@ -24,6 +24,8 @@ public:
     void setBrushMask(const QImage& mask) { m_mask=mask; }
     void setTexture(const QImage& texture) { m_texture=texture; }
     bool openImage(const QString& path);
+    bool openImage(const QImage& image, const QString& layerName);
+    void newDocument(const QSize& size=QSize(1200,800));
     bool saveImage(const QString& path) const;
     bool openPsd(const QString& path);
     bool savePsd(const QString& path) const;

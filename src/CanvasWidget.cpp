@@ -189,13 +189,27 @@ void CanvasWidget::pushUndoState(const DocumentState& state)
 }
 bool CanvasWidget::openImage(const QString& path)
 {
-    if(m_drawing) return false;
-    QImage loaded(path); if(loaded.isNull()) return false;
+    QImage loaded(path);
+    if(loaded.isNull()) return false;
+    return openImage(loaded,QFileInfo(path).completeBaseName());
+}
+bool CanvasWidget::openImage(const QImage& loaded,const QString& layerName)
+{
+    if(m_drawing || loaded.isNull()) return false;
     pushUndoState(captureState());
-    Layer layer; layer.name=QFileInfo(path).completeBaseName(); if(layer.name.isEmpty()) layer.name="Layer 1";
+    Layer layer; layer.name=layerName.trimmed().isEmpty()?"Layer 1":layerName;
     layer.image=loaded.convertToFormat(QImage::Format_ARGB32).copy();
     m_canvasSize=layer.image.size(); m_layers.clear(); m_layers.push_back(layer); m_activeLayer=0;
-    update(); emit layersChanged(); return true;
+    m_undoStack.clear(); m_redoStack.clear(); m_zoom=1.0; m_pan=QPointF();
+    update(); emit layersChanged(); emit strokeChanged(); return true;
+}
+void CanvasWidget::newDocument(const QSize& size)
+{
+    if(m_drawing || size.isEmpty()) return;
+    m_canvasSize=size;
+    Layer layer; layer.name="Background"; layer.image=QImage(size,QImage::Format_ARGB32); layer.image.fill(Qt::white);
+    m_layers={layer}; m_activeLayer=0; m_undoStack.clear(); m_redoStack.clear();
+    m_zoom=1.0; m_pan=QPointF(); update(); emit layersChanged(); emit strokeChanged();
 }
 bool CanvasWidget::saveImage(const QString& path) const { return compositeImage().save(path); }
 bool CanvasWidget::openPsd(const QString& path)

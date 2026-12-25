@@ -15,9 +15,15 @@ private slots:
     void loadPreset();
     void updateSize(int value);
     void updateOpacity(int value);
+    void newDocument();
     void openImage();
+    void createFromClipboard();
+    void openRecentFile();
     void saveImage();
-    void exportPng();
+    void saveAs();
+    void exportAs();
+    void updateRecentFiles();
+    void setCurrentFile(const QString& path);
     void refreshLayers();
     void layerSelectionChanged(int row);
     void layerItemChanged(QListWidgetItem* item);
@@ -40,4 +46,6 @@ private:
     QListWidget* m_layerList=nullptr;
     QSlider* m_layerOpacity=nullptr;
     bool m_refreshingLayers=false;
+    QString m_currentFilePath;
+    QStringList m_recentFiles;
 };
