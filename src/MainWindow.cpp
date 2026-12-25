@@ -85,6 +85,10 @@ MainWindow::MainWindow(QWidget* parent):QMainWindow(parent)
     layersLayout->addWidget(new QLabel("Layer opacity",layersPanel));
     m_layerOpacity=new QSlider(Qt::Horizontal,layersPanel); m_layerOpacity->setRange(0,100); m_layerOpacity->setValue(100);
     layersLayout->addWidget(m_layerOpacity);
+    layersLayout->addWidget(new QLabel("Layer blend mode",layersPanel));
+    m_layerBlendMode=new QComboBox(layersPanel);
+    m_layerBlendMode->addItems({"Normal","Multiply","Screen","Overlay","Darken","Lighten","Difference","Addition"});
+    layersLayout->addWidget(m_layerBlendMode);
     layersDock->setWidget(layersPanel); addDockWidget(Qt::RightDockWidgetArea,layersDock);
     tabifyDockWidget(dock,layersDock); layersDock->raise();
 
@@ -106,6 +110,7 @@ MainWindow::MainWindow(QWidget* parent):QMainWindow(parent)
             if(targetRow>=0 && targetRow<count) m_canvas->reorderLayer(fromIndex,toIndex);
         });
     connect(m_layerOpacity,&QSlider::valueChanged,this,&MainWindow::updateLayerOpacity);
+    connect(m_layerBlendMode,&QComboBox::currentTextChanged,this,[this](const QString& mode){ if(!m_refreshingLayers) m_canvas->setLayerBlendMode(m_canvas->activeLayerIndex(),mode); });
     connect(m_canvas,&CanvasWidget::layersChanged,this,&MainWindow::refreshLayers);
     loadPresetList(); refreshLayers();
     QTimer::singleShot(0,m_canvas,&CanvasWidget::fitCanvas);
@@ -346,7 +351,8 @@ void MainWindow::refreshLayers()
     const int selectedRow=layers.size()-1-active;
     if(selectedRow>=0) m_layerList->setCurrentRow(selectedRow);
     const QSignalBlocker blocker(m_layerOpacity);
-    if(active>=0 && active<layers.size()) m_layerOpacity->setValue(layers[active].opacity);
+    const QSignalBlocker blendBlocker(m_layerBlendMode);
+    if(active>=0 && active<layers.size()) { m_layerOpacity->setValue(layers[active].opacity); m_layerBlendMode->setCurrentText(layers[active].blendMode); }
     m_refreshingLayers=false;
 }
 void MainWindow::layerSelectionChanged(int row)
@@ -354,7 +360,7 @@ void MainWindow::layerSelectionChanged(int row)
     if(m_refreshingLayers || row<0) return;
     const auto layers=m_canvas->layerInfo(); const int index=layers.size()-1-row;
     m_canvas->setActiveLayer(index);
-    if(index>=0 && index<layers.size()) { const QSignalBlocker blocker(m_layerOpacity); m_layerOpacity->setValue(layers[index].opacity); }
+    if(index>=0 && index<layers.size()) { const QSignalBlocker blocker(m_layerOpacity); const QSignalBlocker blendBlocker(m_layerBlendMode); m_layerOpacity->setValue(layers[index].opacity); m_layerBlendMode->setCurrentText(layers[index].blendMode); }
 }
 void MainWindow::layerItemChanged(QListWidgetItem* item)
 {

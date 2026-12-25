@@ -60,7 +60,17 @@ QImage CanvasWidget::compositeImage() const
     for(const Layer& layer:m_layers) {
         if(!layer.visible || layer.image.isNull() || layer.opacity<=0) continue;
         painter.setOpacity(qBound(0,layer.opacity,100)/100.0);
+        QPainter::CompositionMode mode=QPainter::CompositionMode_SourceOver;
+        if(layer.blendMode=="Multiply") mode=QPainter::CompositionMode_Multiply;
+        else if(layer.blendMode=="Screen") mode=QPainter::CompositionMode_Screen;
+        else if(layer.blendMode=="Overlay") mode=QPainter::CompositionMode_Overlay;
+        else if(layer.blendMode=="Darken") mode=QPainter::CompositionMode_Darken;
+        else if(layer.blendMode=="Lighten") mode=QPainter::CompositionMode_Lighten;
+        else if(layer.blendMode=="Difference") mode=QPainter::CompositionMode_Difference;
+        else if(layer.blendMode=="Addition") mode=QPainter::CompositionMode_Plus;
+        painter.setCompositionMode(mode);
         painter.drawImage(0,0,layer.image);
+        painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
     }
     painter.end();
     return result;
@@ -69,7 +79,7 @@ QVector<LayerInfo> CanvasWidget::layerInfo() const
 {
     QVector<LayerInfo> result;
     result.reserve(m_layers.size());
-    for(const Layer& layer:m_layers) result.push_back({layer.name,layer.visible,layer.opacity});
+    for(const Layer& layer:m_layers) result.push_back({layer.name,layer.visible,layer.opacity,layer.blendMode});
     return result;
 }
 void CanvasWidget::paintEvent(QPaintEvent*)
@@ -229,6 +239,7 @@ bool CanvasWidget::openPsd(const QString& path)
         layer.image = source.image.convertToFormat(QImage::Format_ARGB32);
         layer.visible = source.visible;
         layer.opacity = source.opacity;
+        layer.blendMode = source.blendMode;
         m_layers.push_back(layer);
     }
     m_activeLayer = m_layers.size() - 1;
@@ -249,6 +260,7 @@ bool CanvasWidget::savePsd(const QString& path) const
         layer.image = source.image;
         layer.visible = source.visible;
         layer.opacity = source.opacity;
+        layer.blendMode = source.blendMode;
         layers.push_back(layer);
     }
     QString error;
@@ -319,6 +331,15 @@ void CanvasWidget::setLayerOpacity(int index,int opacity)
     if(m_drawing || index<0 || index>=m_layers.size()) return;
     opacity=qBound(0,opacity,100); if(m_layers[index].opacity==opacity) return;
     pushUndoState(captureState()); m_layers[index].opacity=opacity; update(); emit layersChanged();
+}
+void CanvasWidget::setLayerBlendMode(int index,const QString& mode)
+{
+    static const QStringList allowed={"Normal","Multiply","Screen","Overlay","Darken","Lighten","Difference","Addition"};
+    if(m_drawing || index<0 || index>=m_layers.size() || !allowed.contains(mode) || m_layers[index].blendMode==mode) return;
+    pushUndoState(captureState());
+    m_layers[index].blendMode=mode;
+    update();
+    emit layersChanged();
 }
 void CanvasWidget::moveLayer(int index,int direction)
 {

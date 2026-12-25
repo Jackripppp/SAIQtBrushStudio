@@ -48,6 +48,7 @@ private:
     QString m_appDir;
     QListWidget* m_layerList=nullptr;
     QSlider* m_layerOpacity=nullptr;
+    QComboBox* m_layerBlendMode=nullptr;
     bool m_refreshingLayers=false;
     QString m_currentFilePath;
     QStringList m_recentFiles;

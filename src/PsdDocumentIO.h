@@ -10,6 +10,7 @@ struct PsdLayerData {
     QImage image;
     bool visible = true;
     int opacity = 100;
+    QString blendMode = "Normal";
 };
 
 class PsdDocumentIO {

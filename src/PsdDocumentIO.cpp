@@ -6,6 +6,7 @@
 #include <string>
 #include <type_traits>
 #include <QPainter>
+#include <QFile>
 #include <QByteArray>
 
 #include "Psd.h"
@@ -71,6 +72,144 @@ void copyLayerPixels(QImage& image, const psd::Layer& layer,
             row[x] = qRgba(r, g, b, a);
         }
     }
+}
+
+
+uint32_t readBE32(const QByteArray& bytes, qsizetype offset)
+{
+    return (uint32_t(uint8_t(bytes[offset])) << 24) |
+           (uint32_t(uint8_t(bytes[offset + 1])) << 16) |
+           (uint32_t(uint8_t(bytes[offset + 2])) << 8) |
+           uint32_t(uint8_t(bytes[offset + 3]));
+}
+
+uint16_t readBE16(const QByteArray& bytes, qsizetype offset)
+{
+    return uint16_t((uint16_t(uint8_t(bytes[offset])) << 8) |
+                    uint16_t(uint8_t(bytes[offset + 1])));
+}
+
+void writeBE32(QByteArray& bytes, qsizetype offset, uint32_t value)
+{
+    bytes[offset] = char((value >> 24) & 0xff);
+    bytes[offset + 1] = char((value >> 16) & 0xff);
+    bytes[offset + 2] = char((value >> 8) & 0xff);
+    bytes[offset + 3] = char(value & 0xff);
+}
+
+uint32_t blendKey(const QString& mode)
+{
+    const char* key = "norm";
+    if (mode == "Multiply") key = "mul ";
+    else if (mode == "Screen") key = "scrn";
+    else if (mode == "Overlay") key = "over";
+    else if (mode == "Darken") key = "dark";
+    else if (mode == "Lighten") key = "lite";
+    else if (mode == "Difference") key = "diff";
+    else if (mode == "Addition") key = "lddg";
+    return (uint32_t(uint8_t(key[0])) << 24) | (uint32_t(uint8_t(key[1])) << 16) |
+           (uint32_t(uint8_t(key[2])) << 8) | uint32_t(uint8_t(key[3]));
+}
+
+QString blendModeFromKey(uint32_t key)
+{
+    if (key == blendKey("Multiply")) return "Multiply";
+    if (key == blendKey("Screen")) return "Screen";
+    if (key == blendKey("Overlay")) return "Overlay";
+    if (key == blendKey("Darken")) return "Darken";
+    if (key == blendKey("Lighten")) return "Lighten";
+    if (key == blendKey("Difference")) return "Difference";
+    if (key == blendKey("Addition")) return "Addition";
+    return "Normal";
+}
+
+// The pinned PSD SDK exporter currently hardcodes norm/100%/visible for
+// every layer. Patch those standard PSD layer-record fields after export.
+bool patchLayerMetadata(const QString& path, const QVector<PsdLayerData>& layers, QString& error)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadWrite)) {
+        error = "Could not reopen the exported PSD to write layer blend metadata.";
+        return false;
+    }
+    QByteArray bytes = file.readAll();
+    const qsizetype size = bytes.size();
+    if (size < 34 || bytes.left(4) != "8BPS") {
+        error = "The PSD writer produced an invalid file header.";
+        return false;
+    }
+
+    qsizetype offset = 26;
+    if (offset + 4 > size) return false;
+    const uint32_t colorLength = readBE32(bytes, offset); offset += 4 + colorLength;
+    if (offset + 4 > size) return false;
+    const uint32_t resourcesLength = readBE32(bytes, offset); offset += 4 + resourcesLength;
+    if (offset + 4 > size) return false;
+    const uint32_t layerMaskLength = readBE32(bytes, offset); offset += 4;
+    const qsizetype layerMaskEnd = offset + layerMaskLength;
+    if (layerMaskEnd > size || offset + 6 > layerMaskEnd) {
+        error = "The exported PSD layer section is malformed.";
+        return false;
+    }
+
+    const uint32_t layerInfoLength = readBE32(bytes, offset); offset += 4;
+    const qsizetype layerInfoEnd = offset + layerInfoLength;
+    if (layerInfoEnd > layerMaskEnd || offset + 2 > layerInfoEnd) {
+        error = "The exported PSD layer records are incomplete.";
+        return false;
+    }
+    const int layerCount = int(readBE16(bytes, offset)); offset += 2;
+    if (layerCount != layers.size()) {
+        error = "The exported PSD layer count did not match the document.";
+        return false;
+    }
+
+    for (int record = 0; record < layerCount; ++record) {
+        if (offset + 18 > layerInfoEnd) {
+            error = "A PSD layer record was truncated.";
+            return false;
+        }
+        offset += 16; // bounds
+        const uint16_t channelCount = readBE16(bytes, offset); offset += 2;
+        const qsizetype channelInfoBytes = qsizetype(channelCount) * 6;
+        if (offset + channelInfoBytes + 16 > layerInfoEnd) {
+            error = "A PSD layer channel table was invalid.";
+            return false;
+        }
+        offset += channelInfoBytes;
+        if (bytes.mid(offset, 4) != "8BIM") {
+            error = "A PSD layer blend signature was invalid.";
+            return false;
+        }
+        offset += 4;
+        const int sourceIndex = layers.size() - 1 - record;
+        const PsdLayerData& layer = layers[sourceIndex];
+        writeBE32(bytes, offset, blendKey(layer.blendMode)); offset += 4;
+        bytes[offset++] = char(qBound(0, layer.opacity, 100) * 255 / 100);
+        offset += 1; // clipping
+        const qsizetype flagsOffset = offset;
+        uint8_t flags = uint8_t(bytes[flagsOffset]);
+        if (layer.visible) flags &= uint8_t(~0x02);
+        else flags |= 0x02;
+        bytes[flagsOffset] = char(flags);
+        offset += 2; // flags and filler
+        if (offset + 4 > layerInfoEnd) {
+            error = "A PSD layer extra-data length was missing.";
+            return false;
+        }
+        const uint32_t extraLength = readBE32(bytes, offset);
+        offset += 4 + extraLength;
+        if (offset > layerInfoEnd) {
+            error = "A PSD layer extra-data block exceeded its section.";
+            return false;
+        }
+    }
+
+    if (!file.seek(0) || file.write(bytes) != bytes.size() || !file.resize(bytes.size())) {
+        error = "Could not write PSD layer blend metadata.";
+        return false;
+    }
+    return true;
 }
 
 QByteArray safeLayerName(const QString& name)
@@ -161,6 +300,7 @@ bool PsdDocumentIO::load(const QString& path, QSize& canvasSize,
         data.image = image;
         data.visible = layer->isVisible;
         data.opacity = qBound(0, qRound(float(layer->opacity) * 100.0f / 255.0f), 100);
+        data.blendMode = blendModeFromKey(layer->blendModeKey);
         imported.push_back(data);
     }
 
@@ -233,8 +373,7 @@ bool PsdDocumentIO::save(const QString& path, const QSize& canvasSize,
                 red[p] = uint8_t(qRed(pixel));
                 green[p] = uint8_t(qGreen(pixel));
                 blue[p] = uint8_t(qBlue(pixel));
-                const int layerAlpha = layer.visible ? qAlpha(pixel) * qBound(0, layer.opacity, 100) / 100 : 0;
-                alpha[p] = uint8_t(layerAlpha);
+                alpha[p] = uint8_t(qAlpha(pixel));
             }
         }
         psd::UpdateLayer(document, &allocator, index, psd::exportChannel::RED, 0, 0,
@@ -276,5 +415,5 @@ bool PsdDocumentIO::save(const QString& path, const QSize& canvasSize,
         error = "The PSD writer did not produce an output file.";
         return false;
     }
-    return true;
+    return patchLayerMetadata(path, layers, error);
 }
