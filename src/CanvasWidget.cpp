@@ -144,6 +144,7 @@ void CanvasWidget::mousePressEvent(QMouseEvent* e)
     if(m_tabletActive || e->source()!=Qt::MouseEventNotSynthesized) { e->ignore(); return; }
     if(m_selectionMode && e->button()==Qt::LeftButton) {
         const QPointF p=canvasPoint(e->position());
+        m_selectionAnchor=p;
         m_selectionRect=QRectF(p,p);
         m_selecting=true;
         m_hasSelection=true;
@@ -168,8 +169,7 @@ void CanvasWidget::mouseMoveEvent(QMouseEvent* e)
     }
     if(m_tabletActive || e->source()!=Qt::MouseEventNotSynthesized) { e->ignore(); return; }
     if(m_selecting && (e->buttons()&Qt::LeftButton)) {
-        m_selectionRect.setBottomRight(canvasPoint(e->position()));
-        m_selectionRect=m_selectionRect.normalized();
+        m_selectionRect=QRectF(m_selectionAnchor,canvasPoint(e->position())).normalized();
         update();
         e->accept();
         return;
@@ -187,8 +187,7 @@ void CanvasWidget::mouseReleaseEvent(QMouseEvent* e)
     }
     if(m_tabletActive || e->source()!=Qt::MouseEventNotSynthesized) { e->ignore(); return; }
     if(m_selecting && e->button()==Qt::LeftButton) {
-        m_selectionRect.setBottomRight(canvasPoint(e->position()));
-        m_selectionRect=m_selectionRect.normalized();
+        m_selectionRect=QRectF(m_selectionAnchor,canvasPoint(e->position())).normalized();
         m_selecting=false;
         if(m_selectionRect.width()<1.0 || m_selectionRect.height()<1.0) clearSelection();
         else {
