@@ -20,6 +20,7 @@
 #include <QSignalBlocker>
 #include <QListWidget>
 #include <QListWidgetItem>
+#include <QAbstractItemModel>
 #include <QTimer>
 #include <QStyle>
 #include <QSize>
@@ -49,6 +50,11 @@ MainWindow::MainWindow(QWidget* parent):QMainWindow(parent)
     auto* layersPanel=new QWidget(layersDock); auto* layersLayout=new QVBoxLayout(layersPanel);
     m_layerList=new QListWidget(layersPanel);
     m_layerList->setSelectionMode(QAbstractItemView::SingleSelection);
+    m_layerList->setDragEnabled(true);
+    m_layerList->setAcceptDrops(true);
+    m_layerList->setDropIndicatorShown(true);
+    m_layerList->setDragDropMode(QAbstractItemView::InternalMove);
+    m_layerList->setDefaultDropAction(Qt::MoveAction);
     layersLayout->addWidget(m_layerList);
     auto* layerButtons=new QHBoxLayout();
     auto addButton=[&](const QString& text,auto slot) { auto* button=new QPushButton(text,layersPanel); layerButtons->addWidget(button); connect(button,&QPushButton::clicked,this,slot); };
@@ -73,6 +79,15 @@ MainWindow::MainWindow(QWidget* parent):QMainWindow(parent)
     connect(texButton,&QPushButton::clicked,this,&MainWindow::chooseTexture);
     connect(m_layerList,&QListWidget::currentRowChanged,this,&MainWindow::layerSelectionChanged);
     connect(m_layerList,&QListWidget::itemChanged,this,&MainWindow::layerItemChanged);
+    connect(m_layerList->model(),&QAbstractItemModel::rowsMoved,this,
+        [this](const QModelIndex&,int sourceStart,int sourceEnd,const QModelIndex&,int destinationRow) {
+            if(sourceStart!=sourceEnd || m_refreshingLayers) return;
+            const int targetRow=destinationRow>sourceStart?destinationRow-1:destinationRow;
+            const int count=m_canvas->layerCount();
+            const int fromIndex=count-1-sourceStart;
+            const int toIndex=count-1-targetRow;
+            if(targetRow>=0 && targetRow<count) m_canvas->reorderLayer(fromIndex,toIndex);
+        });
     connect(m_layerOpacity,&QSlider::valueChanged,this,&MainWindow::updateLayerOpacity);
     connect(m_canvas,&CanvasWidget::layersChanged,this,&MainWindow::refreshLayers);
     loadPresetList(); refreshLayers();
