@@ -171,6 +171,12 @@ void MainWindow::createActions()
     toolbar->addAction(redoAction);
     toolbar->addSeparator();
     toolbar->addAction(fitAction);
+    toolbar->addSeparator();
+    QAction* selectionAction=toolbar->addAction("Rectangular Selection");
+    selectionAction->setCheckable(true);
+    selectionAction->setShortcut(QKeySequence("M"));
+    selectionAction->setToolTip("Rectangular Selection (M); Escape or Ctrl+D to deselect");
+    connect(selectionAction,&QAction::toggled,m_canvas,&CanvasWidget::setSelectionMode);
 
     auto* file=menuBar()->addMenu("&File");
     auto add=[&](const QString& text,const QKeySequence& key,auto slot){ QAction* a=file->addAction(text); a->setShortcut(key); connect(a,&QAction::triggered,this,slot); };
