@@ -3,11 +3,15 @@
 #include <algorithm>
 #include <cstdint>
 #include <vector>
+#include <type_traits>
+#include <QPainter>
+#include <QByteArray>
 
 #include "Psd.h"
 #include "PsdMallocAllocator.h"
 #include "PsdNativeFile.h"
 #include "PsdDocument.h"
+#include "PsdColorMode.h"
 #include "PsdLayer.h"
 #include "PsdChannel.h"
 #include "PsdChannelType.h"
@@ -168,8 +172,7 @@ bool PsdDocumentIO::load(const QString& path, QSize& canvasSize,
         return false;
     }
 
-    canvasSize = QSize(int(document ? 0 : 0), int(document ? 0 : 0)); // dimensions are retained below before document cleanup
-    // The document object has been destroyed; use the full-canvas size from the decoded layer images.
+    // Layer images are expanded to the full PSD canvas during decoding.
     canvasSize = imported.first().image.size();
     layers = imported;
     return true;
