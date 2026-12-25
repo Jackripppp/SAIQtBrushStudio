@@ -37,6 +37,7 @@ public:
     void fitCanvas();
     void actualSize();
     void setSelectionMode(bool enabled);
+    void setEraserMode(bool enabled);
     void clearSelection();
     bool selectionMode() const { return m_selectionMode; }
 
@@ -93,6 +94,7 @@ private:
     BrushRenderOptions m_options;
     bool m_drawing=false;
     bool m_selectionMode=false;
+    bool m_eraserMode=false;
     bool m_selecting=false;
     bool m_hasSelection=false;
     QRectF m_selectionRect;
