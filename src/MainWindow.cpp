@@ -302,8 +302,10 @@ void MainWindow::updateRecentFiles()
 void MainWindow::saveImage()
 {
     if(m_currentFilePath.isEmpty()) { saveAs(); return; }
+    beginSaveIndicator();
     const bool isPsd=QFileInfo(m_currentFilePath).suffix().compare("psd",Qt::CaseInsensitive)==0;
     const bool saved=isPsd?m_canvas->savePsd(m_currentFilePath):m_canvas->saveImage(m_currentFilePath);
+    endSaveIndicator();
     if(!saved) QMessageBox::warning(this,"Save","Could not save the current document.");
 }
 void MainWindow::saveAs()
@@ -312,8 +314,10 @@ void MainWindow::saveAs()
         "Layered Photoshop PSD (*.psd);;PNG (*.png);;JPEG (*.jpg *.jpeg);;BMP (*.bmp)");
     if(p.isEmpty()) return;
     if(QFileInfo(p).suffix().isEmpty()) p+=".psd";
+    beginSaveIndicator();
     const bool isPsd=QFileInfo(p).suffix().compare("psd",Qt::CaseInsensitive)==0;
     const bool saved=isPsd?m_canvas->savePsd(p):m_canvas->saveImage(p);
+    endSaveIndicator();
     if(!saved) { QMessageBox::warning(this,"Save As","Could not save the document."); return; }
     setCurrentFile(p);
 }
@@ -372,18 +376,25 @@ void MainWindow::mergeLayerDown() { m_canvas->mergeLayerDown(m_canvas->activeLay
 void MainWindow::beginSaveIndicator()
 {
     if(!m_saveIndicator) return;
+    m_saveIndicator->setRange(0,100);
+    m_saveIndicator->setValue(100);
     m_saveIndicator->show();
-    m_saveIndicator->setRange(0,0);
+    m_saveIndicator->repaint();
     QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
 }
 
 void MainWindow::endSaveIndicator()
 {
     if(!m_saveIndicator) return;
+    QElapsedTimer elapsed;
+    elapsed.start();
+    while(elapsed.elapsed()<140) {
+        QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+        QThread::msleep(5);
+    }
     m_saveIndicator->hide();
     statusBar()->update();
 }
-
 void MainWindow::updateMemoryIndicator()
 {
 #ifdef Q_OS_WIN
