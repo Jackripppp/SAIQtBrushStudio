@@ -27,7 +27,7 @@ float sampleTexture(const QImage& image, float u, float v) {
 
 void BrushEngine::renderStroke(QImage& target, const QVector<StrokePoint>& points,
                                const BrushPreset& preset, const BrushRenderOptions& options,
-                               const QImage& brushMask, const QImage& texture)
+                               const QImage& brushMask, const QImage& texture, const QRect& clipRect)
 {
     if (target.isNull() || points.isEmpty()) return;
     if (target.format()!=QImage::Format_ARGB32) target=target.convertToFormat(QImage::Format_ARGB32);
@@ -54,7 +54,9 @@ void BrushEngine::renderStroke(QImage& target, const QVector<StrokePoint>& point
     const int right=qMin(target.width()-1,int(std::ceil(maxX+radius)));
     const int bottom=qMin(target.height()-1,int(std::ceil(maxY+radius)));
     if(left>right || top>bottom) return;
-    const QRect bounds(left,top,right-left+1,bottom-top+1);
+    QRect bounds(left,top,right-left+1,bottom-top+1);
+    if(!clipRect.isNull()) bounds=bounds.intersected(clipRect);
+    if(bounds.isEmpty()) return;
 
     QImage coverage(bounds.size(),QImage::Format_Grayscale8);
     coverage.fill(0);
