@@ -446,6 +446,7 @@ void CanvasWidget::setSelectionMode(bool enabled)
 void CanvasWidget::setEraserMode(bool enabled)
 {
     m_eraserMode=enabled;
+    m_options.erase=enabled;
     update();
 }
 
