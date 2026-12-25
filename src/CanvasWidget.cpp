@@ -239,6 +239,7 @@ bool CanvasWidget::openPsd(const QString& path)
         layer.image = source.image.convertToFormat(QImage::Format_ARGB32);
         layer.visible = source.visible;
         layer.opacity = source.opacity;
+        layer.blendMode = source.blendMode;
         m_layers.push_back(layer);
     }
     m_activeLayer = m_layers.size() - 1;
@@ -259,6 +260,7 @@ bool CanvasWidget::savePsd(const QString& path) const
         layer.image = source.image;
         layer.visible = source.visible;
         layer.opacity = source.opacity;
+        layer.blendMode = source.blendMode;
         layers.push_back(layer);
     }
     QString error;
