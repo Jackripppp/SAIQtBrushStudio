@@ -314,6 +314,24 @@ void CanvasWidget::moveLayer(int index,int direction)
     if(m_activeLayer==index) m_activeLayer=target; else if(m_activeLayer==target) m_activeLayer=index;
     update(); emit layersChanged();
 }
+void CanvasWidget::reorderLayer(int fromIndex,int toIndex)
+{
+    if(m_drawing || fromIndex<0 || fromIndex>=m_layers.size() ||
+       toIndex<0 || toIndex>=m_layers.size() || fromIndex==toIndex) return;
+    pushUndoState(captureState());
+    Layer moving=m_layers.takeAt(fromIndex);
+    m_layers.insert(toIndex,moving);
+    if(m_activeLayer==fromIndex) {
+        m_activeLayer=toIndex;
+    } else if(fromIndex<m_activeLayer && toIndex>=m_activeLayer) {
+        --m_activeLayer;
+    } else if(fromIndex>m_activeLayer && toIndex<=m_activeLayer) {
+        ++m_activeLayer;
+    }
+    update();
+    emit layersChanged();
+}
+
 void CanvasWidget::mergeLayerDown(int index)
 {
     if(m_drawing || index<=0 || index>=m_layers.size()) return;
