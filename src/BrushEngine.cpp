@@ -1,5 +1,6 @@
 #include "BrushEngine.h"
 #include <QtMath>
+#include <QRect>
 #include <cmath>
 
 namespace {
@@ -35,36 +36,54 @@ void BrushEngine::renderStroke(QImage& target, const QVector<StrokePoint>& point
     const float nominal=qMax(0.5f,preset.baseSize);
     const float spacing=qMax(0.5f,nominal*qBound(0.02f,preset.spacing,2.0f));
     processed=StrokeProcessor::resample(processed,spacing);
+    if(processed.isEmpty()) return;
 
-    // Build one coverage mask for the whole stroke. Taking the maximum dab
-    // coverage prevents translucent dabs from darkening at every overlap.
-    QImage coverage(target.size(),QImage::Format_Grayscale8);
+    // Restrict all raster work to the stroke's bounds instead of allocating
+    // and scanning a full-canvas coverage image on every live redraw.
+    const float maximumDiameter=preset.pressureAffectsSize
+        ? qMax(nominal,qMax(0.5f,preset.minSize)) : nominal;
+    const float radius=maximumDiameter*0.5f+1.0f;
+    float minX=processed.first().position.x(), maxX=minX;
+    float minY=processed.first().position.y(), maxY=minY;
+    for(const StrokePoint& pt:processed) {
+        minX=qMin(minX,float(pt.position.x())); maxX=qMax(maxX,float(pt.position.x()));
+        minY=qMin(minY,float(pt.position.y())); maxY=qMax(maxY,float(pt.position.y()));
+    }
+    const int left=qMax(0,int(std::floor(minX-radius)));
+    const int top=qMax(0,int(std::floor(minY-radius)));
+    const int right=qMin(target.width()-1,int(std::ceil(maxX+radius)));
+    const int bottom=qMin(target.height()-1,int(std::ceil(maxY+radius)));
+    if(left>right || top>bottom) return;
+    const QRect bounds(left,top,right-left+1,bottom-top+1);
+
+    QImage coverage(bounds.size(),QImage::Format_Grayscale8);
     coverage.fill(0);
-    for (const StrokePoint& pt : processed) {
+    for(const StrokePoint& pt:processed) {
         const float pressure=std::pow(c01(pt.pressure),qBound(0.1f,preset.pressureGamma,4.0f));
         const float sizeFactor=preset.pressureAffectsSize?qMax(preset.minSize/nominal,pressure):1.0f;
         float alpha=preset.depth/100.0f;
-        if (preset.pressureAffectsOpacity) alpha*=pressure;
+        if(preset.pressureAffectsOpacity) alpha*=pressure;
         alpha=qBound(preset.minOpacity/100.0f,alpha,preset.maxOpacity/100.0f);
-        stamp(coverage,pt.position,qMax(0.5f,nominal*sizeFactor),alpha,preset,options,brushMask,texture);
+        const QPointF localPosition=pt.position-QPointF(bounds.left(),bounds.top());
+        stamp(coverage,localPosition,qMax(0.5f,nominal*sizeFactor),alpha,preset,options,brushMask,texture);
     }
 
-    for (int y=0;y<target.height();++y) {
+    for(int y=0;y<bounds.height();++y) {
         const uchar* cov=coverage.constScanLine(y);
-        QRgb* dstRow=reinterpret_cast<QRgb*>(target.scanLine(y));
-        for (int x=0;x<target.width();++x) {
+        QRgb* dstRow=reinterpret_cast<QRgb*>(target.scanLine(y+bounds.top()))+bounds.left();
+        for(int x=0;x<bounds.width();++x) {
             const float a=cov[x]/255.0f;
-            if (a<=0.0001f) continue;
+            if(a<=0.0001f) continue;
             const QColor dst=QColor::fromRgba(dstRow[x]);
-            if (preset.preserveOpacity) {
-                if (dst.alphaF()<=0.0001f) continue;
+            if(preset.preserveOpacity) {
+                if(dst.alphaF()<=0.0001f) continue;
                 dstRow[x]=qRgba(qRound(options.color.redF()*a*255+dst.redF()*(1-a)*255),
                                 qRound(options.color.greenF()*a*255+dst.greenF()*(1-a)*255),
                                 qRound(options.color.blueF()*a*255+dst.blueF()*(1-a)*255),
                                 dst.alpha());
             } else {
                 const float outA=a+dst.alphaF()*(1-a);
-                if (outA<=0.0001f) continue;
+                if(outA<=0.0001f) continue;
                 const float dstWeight=dst.alphaF()*(1-a);
                 dstRow[x]=qRgba(qBound(0,qRound((options.color.redF()*a+dst.redF()*dstWeight)/outA*255),255),
                                 qBound(0,qRound((options.color.greenF()*a+dst.greenF()*dstWeight)/outA*255),255),

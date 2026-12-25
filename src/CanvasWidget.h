@@ -1,5 +1,8 @@
 #pragma once
 #include <QWidget>
+#include <QRectF>
+class QWheelEvent;
+class QKeyEvent;
 #include <QImage>
 #include <QVector>
 #include <QString>
@@ -26,6 +29,8 @@ public:
     void undo();
     void redo();
     QSize imageSize() const { return m_canvasSize; }
+    void fitCanvas();
+    void actualSize();
 
     int layerCount() const { return m_layers.size(); }
     int activeLayerIndex() const { return m_activeLayer; }
@@ -47,6 +52,9 @@ protected:
     void mouseMoveEvent(QMouseEvent*) override;
     void mouseReleaseEvent(QMouseEvent*) override;
     void tabletEvent(QTabletEvent*) override;
+    void wheelEvent(QWheelEvent*) override;
+    void keyPressEvent(QKeyEvent*) override;
+    void keyReleaseEvent(QKeyEvent*) override;
 private:
     struct Layer {
         QString name;
@@ -62,6 +70,7 @@ private:
     DocumentState captureState(bool restoreStrokeBase=false) const;
     QImage compositeImage() const;
     QPointF canvasPoint(const QPointF& widgetPoint) const;
+    QRectF canvasRect() const;
     void addPoint(const QPointF& pos,float pressure,qint64 time);
     void redrawCurrentStroke();
     void renderCurrentStroke();
@@ -74,6 +83,11 @@ private:
     bool m_drawing=false;
     bool m_tabletActive=false;
     bool m_redrawPending=false;
+    qreal m_zoom=1.0;
+    QPointF m_pan;
+    bool m_spacePressed=false;
+    bool m_panning=false;
+    QPointF m_lastPanPosition;
     int m_activeLayer=0;
     QVector<DocumentState> m_undoStack;
     QVector<DocumentState> m_redoStack;
